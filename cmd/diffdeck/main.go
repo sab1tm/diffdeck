@@ -49,6 +49,15 @@ func run() error {
 	defer cancel()
 	updates := make(chan worktree.Update)
 	go git.Monitor(ctx, root, updates)
-	_, err = tea.NewProgram(ui.New(ctx, root, git, updates), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
-	return err
+	viewer := ui.New(ctx, root, git, updates)
+	viewer.Restore()
+	_, err = tea.NewProgram(viewer, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	cancel()
+	if err != nil {
+		return err
+	}
+	if err := viewer.Save(); err != nil {
+		return fmt.Errorf("save view state: %w", err)
+	}
+	return nil
 }

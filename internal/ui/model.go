@@ -18,6 +18,9 @@ type result struct {
 }
 
 type model struct {
+	ready               bool
+	restore             *sessionState
+	lastDiff            diffPosition
 	icons               treeIcons
 	ctx                 context.Context
 	root                string
@@ -42,7 +45,7 @@ type model struct {
 	patch               result
 }
 
-func New(ctx context.Context, root string, git *worktree.Git, updates <-chan worktree.Update) tea.Model {
+func New(ctx context.Context, root string, git *worktree.Git, updates <-chan worktree.Update) *model {
 	return &model{
 		icons: terminalIcons(),
 		ctx:   ctx, root: root, git: git, updates: updates,
@@ -88,6 +91,7 @@ func (m *model) load(previous row) tea.Cmd {
 		m.cancel()
 	}
 	if current.repo == nil || previous.repo == nil || current.repo.Root != previous.repo.Root || current.file.Path != previous.file.Path {
+		m.rememberDiff(previous)
 		m.scroll = 0
 		m.offset = 0
 		m.patch = result{}
@@ -130,14 +134,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case worktree.Update:
+		m.ready = true
 		next = tea.Batch(m.Init(), m.flash(event))
 		m.data = event
 		m.rebuild(previous)
+		m.restoreTree()
 	case result:
 		if event.id == m.request {
 			first := m.patch.id == 0
 			m.patch = event
-			if first {
+			if first && m.lastDiff.File != "" && m.lastDiff.File == m.selected().key() {
+				m.scroll = m.lastDiff.Scroll
+				m.offset = m.lastDiff.Offset
+				m.active = max(-1, min(m.lastDiff.Active, len(event.changes)-1))
+			} else if first {
 				m.jump(0)
 			} else {
 				m.active = min(m.active, len(event.changes)-1)
@@ -165,6 +175,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "f":
 			if !m.showDiff {
+				m.restore = nil
 				m.filter = !m.filter
 				m.rebuild(previous)
 			}
@@ -202,6 +213,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.offset = max(0, min(m.offset, m.patch.widest+1-m.width))
 	visible := max(1, m.height-2)
 	m.scroll = max(0, min(m.scroll, len(m.patch.lines)-visible))
+	if m.height < 3 {
+		return m, tea.Batch(next, load)
+	}
 	m.top = max(0, min(m.top, m.cursor, len(m.rows)-visible))
 	m.top = max(m.top, m.cursor-visible+1)
 	if visible > 1 && m.top > 0 && m.top == m.cursor && m.rows[m.top].parent >= 0 {

@@ -13,7 +13,7 @@ import (
 )
 
 func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
-	m := New(context.Background(), ".", nil, nil).(*model)
+	m := New(context.Background(), ".", nil, nil)
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
 		{Path: ".idea/project.xml", Kind: 'A'},
 		{Path: "src/main/java/a.java", Kind: 'M', Counts: worktree.Counts{Added: 2, Deleted: 1}},
@@ -41,7 +41,7 @@ func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
 }
 
 func TestTreeAndDiffNavigation(t *testing.T) {
-	m := New(context.Background(), ".", nil, nil).(*model)
+	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 6})
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{{Path: "one.go", Kind: 'A'}, {Path: "two.go", Kind: 'M'}}}
 	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
@@ -64,7 +64,7 @@ func TestTreeAndDiffNavigation(t *testing.T) {
 }
 
 func TestTreeLabelsAndLineCounts(t *testing.T) {
-	m := New(context.Background(), ".", nil, nil).(*model)
+	m := New(context.Background(), ".", nil, nil)
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Branch: "dev", Changes: []worktree.Change{
 		{Path: "src/example.go", Kind: 'M', Counts: worktree.Counts{Added: 123, Deleted: 12}},
 		{Path: "src/new.go", Kind: 'A', Counts: worktree.Counts{Added: 2}},
@@ -86,7 +86,7 @@ func TestTreeLabelsAndLineCounts(t *testing.T) {
 }
 
 func TestPinnedRepositoryAndActivity(t *testing.T) {
-	m := New(context.Background(), ".", nil, nil).(*model)
+	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 5})
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
 		{Path: "src/a", Counts: worktree.Counts{Added: 5}},
@@ -105,7 +105,7 @@ func TestPinnedRepositoryAndActivity(t *testing.T) {
 }
 
 func TestEmptyTreeDistinguishesFilteredChanges(t *testing.T) {
-	m := New(context.Background(), ".", nil, nil).(*model)
+	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 10})
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}}
 	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
@@ -120,7 +120,7 @@ func TestEmptyTreeDistinguishesFilteredChanges(t *testing.T) {
 }
 
 func TestTreeClickAndGuides(t *testing.T) {
-	m := New(context.Background(), ".", nil, nil).(*model)
+	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 6})
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
 		{Path: "src/a.go"}, {Path: "src/b.go"}, {Path: "test/a.go"},
