@@ -109,25 +109,25 @@ func (m *model) treeHeader(item row, width int) string {
 
 func (m *model) treeLine(index, width int) string {
 	if index >= len(m.rows) {
-		return editor.Render(fit("", width))
+		return panel.Render(fit("", width))
 	}
 	item := m.rows[index]
 	style := repository
 	switch {
 	case item.file.Path != "":
-		style = editor
+		style = panel.Foreground(blue)
 		switch item.file.Kind {
 		case 'A':
-			style = editor.Foreground(green)
+			style = panel.Foreground(green)
 		case 'D':
-			style = editor.Foreground(red)
+			style = panel.Foreground(red)
 		}
 	case item.dir != "":
 		style = folderStyle
 	}
 	prefix := ""
 	if index == m.cursor {
-		style = highlight
+		style = style.Background(selection)
 		if style.Render("x") == "x" {
 			prefix = "› "
 			width = max(0, width-2)
@@ -181,9 +181,9 @@ func (m *model) View() string {
 		var line string
 		switch {
 		case !m.showDiff && len(m.rows) == 0 && y == 0:
-			line = editor.Render(fit("No changes", m.width))
+			line = panel.Render(fit("No changes", m.width))
 			if m.hiddenCount > 0 {
-				line = editor.Render(fit("All changes hidden · f show all", m.width))
+				line = panel.Render(fit("All changes hidden · f show all", m.width))
 			}
 		case !m.showDiff:
 			line = m.treeLine(m.top+y, m.width)

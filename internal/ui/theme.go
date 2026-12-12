@@ -6,28 +6,28 @@ import (
 )
 
 const (
-	green       = lipgloss.Color("#8BC57B")
-	red         = lipgloss.Color("#F08080")
-	blue        = lipgloss.Color("#82B4F5")
-	branchColor = lipgloss.Color("#C5A6F7")
+	green       = lipgloss.Color("#6AAB73")
+	red         = lipgloss.Color("#F07878")
+	blue        = lipgloss.Color("#6CA6F9")
+	branchColor = lipgloss.Color("#C69BDC")
 )
 
 var (
-	editor      = lipgloss.NewStyle().Background(lipgloss.Color("#2B2B2B")).Foreground(lipgloss.Color("#BCBEC4"))
-	panel       = editor.Background(lipgloss.Color("#3C3F41"))
+	editor      = lipgloss.NewStyle().Background(lipgloss.Color("#1E1F22")).Foreground(lipgloss.Color("#BCBEC4"))
+	panel       = editor.Background(lipgloss.Color("#2B2D30"))
 	heading     = panel.Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
-	repository  = editor.Background(lipgloss.Color("#343941")).Foreground(lipgloss.Color("#F0F1F3")).Bold(true)
-	folderStyle = editor.Foreground(blue)
-	highlight   = editor.Background(lipgloss.Color("#365880")).Foreground(lipgloss.Color("#FFFFFF"))
-	hunkStyle   = editor.Background(lipgloss.Color("#323D48")).Foreground(lipgloss.Color("#A5C4E5"))
+	repository  = editor.Background(lipgloss.Color("#33363B")).Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
+	folderStyle = panel.Foreground(lipgloss.Color("#B9BEC8")).Bold(true)
+	selection   = lipgloss.Color("#41454A")
+	hunkStyle   = editor.Background(lipgloss.Color("#292F38")).Foreground(lipgloss.Color("#93AFD4"))
 )
 
 func background(kind byte) lipgloss.Style {
 	switch kind {
 	case '+':
-		return editor.Background(lipgloss.Color("#294436"))
+		return editor.Background(lipgloss.Color("#264436"))
 	case '-':
-		return editor.Background(lipgloss.Color("#503538"))
+		return editor.Background(lipgloss.Color("#443033"))
 	case '@':
 		return hunkStyle
 	}
@@ -37,19 +37,21 @@ func background(kind byte) lipgloss.Style {
 func tokenStyle(base lipgloss.Style, t chroma.TokenType) lipgloss.Style {
 	switch {
 	case t.InCategory(chroma.Keyword):
-		return base.Foreground(lipgloss.Color("#E39452"))
+		return base.Foreground(lipgloss.Color("#CF8E6D"))
 	case t.InCategory(chroma.Comment):
-		return base.Italic(true).Foreground(lipgloss.Color("#A0A3A5"))
+		return base.Foreground(lipgloss.Color("#858B94"))
 	case t.InSubCategory(chroma.LiteralString):
-		return base.Foreground(lipgloss.Color("#92B871"))
+		return base.Foreground(lipgloss.Color("#6AAB73"))
 	case t.InSubCategory(chroma.LiteralNumber):
-		return base.Foreground(lipgloss.Color("#78ACD9"))
+		return base.Foreground(lipgloss.Color("#2AACB8"))
 	case t == chroma.NameDecorator:
-		return base.Foreground(lipgloss.Color("#C6B647"))
+		return base.Foreground(lipgloss.Color("#B3AE60"))
 	case t == chroma.NameFunction:
-		return base.Foreground(lipgloss.Color("#FFC66D"))
-	case t == chroma.NameConstant || t == chroma.NameVariableInstance || t == chroma.NameAttribute:
-		return base.Foreground(lipgloss.Color("#C687C6"))
+		return base.Foreground(lipgloss.Color("#56A8F5"))
+	case t == chroma.NameConstant:
+		return base.Italic(true).Foreground(lipgloss.Color("#C77DBB"))
+	case t == chroma.NameVariableInstance || t == chroma.NameAttribute:
+		return base.Foreground(lipgloss.Color("#C77DBB"))
 	}
 	return base
 }
