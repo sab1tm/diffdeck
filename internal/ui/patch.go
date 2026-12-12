@@ -62,11 +62,18 @@ func (m *model) syntax(ctx context.Context, item row, patch worktree.Patch) synt
 	return syntax{tokenize(ctx, lexer, before), tokenize(ctx, lexer, after)}
 }
 
-func renderCode(base lipgloss.Style, text string, lines [][]chroma.Token, number int) string {
-	if number <= 0 || number > len(lines) {
-		return base.Render(text)
+func renderCode(kind byte, text string, lines [][]chroma.Token, number int, changes []word) string {
+	base := background(kind)
+	color := lipgloss.Color("#24553B")
+	if kind == '-' {
+		color = "#713139"
 	}
-	var rendered, plain strings.Builder
+	rendered := codeRenderer{changes: changes, color: color}
+	if number <= 0 || number > len(lines) {
+		rendered.write(base, text)
+		return rendered.String()
+	}
+	var plain strings.Builder
 	for _, token := range lines[number-1] {
 		part := clean(strings.TrimRight(token.Value, "\r\n"))
 		if part == "" {
@@ -78,10 +85,12 @@ func renderCode(base lipgloss.Style, text string, lines [][]chroma.Token, number
 			}
 		}
 		plain.WriteString(part)
-		rendered.WriteString(tokenStyle(base, token.Type).Render(part))
+		rendered.write(tokenStyle(base, token.Type), part)
 	}
 	if plain.String() != text {
-		return base.Render(text)
+		fallback := codeRenderer{changes: changes, color: color}
+		fallback.write(base, text)
+		return fallback.String()
 	}
 	return rendered.String()
 }
@@ -90,11 +99,16 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 	var lines []patchLine
 	oldLine, newLine := 0, 0
 	inHunk := false
-	for raw := range strings.SplitSeq(strings.TrimSuffix(text, "\n"), "\n") {
+	rawLines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	for i, raw := range rawLines {
+		rawLines[i] = clean(strings.TrimSuffix(raw, "\r"))
+	}
+	changes := wordChanges(ctx, rawLines)
+	for index, line := range rawLines {
 		if ctx.Err() != nil {
 			return nil
 		}
-		line := clean(strings.TrimSuffix(raw, "\r"))
+
 		if strings.HasPrefix(line, "diff --git ") {
 			inHunk = false
 			continue
@@ -133,7 +147,7 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 		}
 		lines = append(lines, patchLine{
 			gutter: gutter.Render(fmt.Sprintf("%4d %c ", number, kind)),
-			body:   renderCode(base, line[1:], tokens, number),
+			body:   renderCode(kind, line[1:], tokens, number, changes[index]),
 			kind:   kind, width: ansi.StringWidth(line[1:]),
 		})
 	}

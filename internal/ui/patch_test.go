@@ -31,3 +31,25 @@ func TestMultilineJavaAndHorizontalScroll(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWordChangesKeepCodeAndHighlightSeparateEdits(t *testing.T) {
+	lines := []string{"@@ -1 +1 @@", "-call(old, stable, 10);", "+call(новый, stable, 20);"}
+	edits := wordChanges(context.Background(), lines)
+	if len(edits[1]) != 2 || len(edits[2]) != 2 || edits[1][0].text != "old" || edits[2][0].text != "новый" || edits[2][1].text != "20" {
+		t.Fatal(edits)
+	}
+	renderer := codeRenderer{changes: edits[1], color: green}
+	renderer.write(editor, "call(o")
+	renderer.write(editor, "ld, stable, 10);")
+	if ansi.Strip(renderer.String()) != lines[1][1:] || len(renderer.changes) != 0 {
+		t.Fatal(renderer.String())
+	}
+}
+
+func TestWordChangesWithUnequalLineCounts(t *testing.T) {
+	lines := []string{"@@ -1 +1,2 @@", "-return build(old);", "+return build(", "+  next);", " context", "+onlyAdded"}
+	edits := wordChanges(context.Background(), lines)
+	if len(edits) != 2 || len(edits[1]) != 1 || len(edits[3]) != 1 || edits[3][0].text != "next" {
+		t.Fatal(edits)
+	}
+}
