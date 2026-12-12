@@ -5,11 +5,13 @@ import (
 
 	"diffdeck/internal/worktree"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type result struct {
 	id        uint64
-	lines     []string
+	lines     []patchLine
+	widest    int
 	truncated bool
 }
 
@@ -25,6 +27,7 @@ type model struct {
 	hiddenCount         int
 	rows                []row
 	cursor, top, scroll int
+	offset              int
 	width, height       int
 	focusDiff, full     bool
 	request             uint64
@@ -70,6 +73,7 @@ func (m *model) load(previous row) tea.Cmd {
 	}
 	if current.repo == nil || previous.repo == nil || current.repo.Root != previous.repo.Root || current.file.Path != previous.file.Path {
 		m.scroll = 0
+		m.offset = 0
 		m.patch = result{}
 	}
 	if current.file.Path == "" {
@@ -84,9 +88,14 @@ func (m *model) load(previous row) tea.Cmd {
 			return nil
 		}
 		if err != nil {
-			return result{id: id, lines: []string{clean(err.Error())}}
+			return result{id: id, lines: []patchLine{{body: clean(err.Error())}}}
 		}
-		return result{id, formatPatch(patch.Text), patch.Truncated}
+		lines := formatPatch(ctx, patch.Text, m.syntax(ctx, current, patch))
+		widest := 0
+		for _, line := range lines {
+			widest = max(widest, line.width+ansi.StringWidth(line.gutter))
+		}
+		return result{id: id, lines: lines, widest: widest, truncated: patch.Truncated}
 	}
 }
 
@@ -135,12 +144,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor = max(0, min(len(m.rows)-1, m.cursor+delta))
 			}
 		case "left", "right":
-			if !m.focusDiff && previous.repo != nil {
+			if m.focusDiff {
+				if key == "right" {
+					m.offset += 8
+				} else {
+					m.offset -= 8
+				}
+			} else if previous.repo != nil {
 				m.toggle(key == "left")
 			}
 		}
 	}
 	load := m.load(previous)
+	m.offset = max(0, min(m.offset, m.patch.widest-m.diffWidth()))
 	visible := max(1, m.height-2)
 	m.scroll = max(0, min(m.scroll, len(m.patch.lines)-visible))
 	m.top = max(0, min(m.top, m.cursor, len(m.rows)-visible))

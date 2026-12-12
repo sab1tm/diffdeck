@@ -30,51 +30,6 @@ func clean(text string) string {
 	}, strings.ReplaceAll(text, "\t", "    "))
 }
 
-func formatPatch(text string) []string {
-	var lines []string
-	oldLine, newLine := 0, 0
-	inHunk := false
-	for raw := range strings.SplitSeq(strings.TrimSuffix(text, "\n"), "\n") {
-		line := clean(strings.TrimSuffix(raw, "\r"))
-		if strings.HasPrefix(line, "diff --git ") {
-			inHunk = false
-			continue
-		}
-		if match := hunk.FindStringSubmatch(line); match != nil {
-			oldLine, _ = strconv.Atoi(match[1])
-			newLine, _ = strconv.Atoi(match[3])
-			inHunk = true
-			lines = append(lines, accent.Render(line))
-			continue
-		}
-		if !inHunk {
-			if strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") {
-				continue
-			}
-			lines = append(lines, line)
-			continue
-		}
-		if len(line) == 0 {
-			continue
-		}
-		switch line[0] {
-		case '-':
-			lines = append(lines, removed.Render(fmt.Sprintf("%4d %s", oldLine, line)))
-			oldLine++
-		case '+':
-			lines = append(lines, added.Render(fmt.Sprintf("%4d %s", newLine, line)))
-			newLine++
-		case ' ':
-			lines = append(lines, fmt.Sprintf("%4d %s", newLine, line))
-			newLine++
-			oldLine++
-		default:
-			lines = append(lines, line)
-		}
-	}
-	return lines
-}
-
 func fit(text string, width int) string {
 	if width <= 0 {
 		return ""
@@ -103,18 +58,32 @@ func (m *model) groupLabel(item row, width int) string {
 		return "! " + name
 	}
 	count := strconv.Itoa(item.count)
-	stats := fmt.Sprintf(" +%d -%d", item.totals.Added, item.totals.Deleted)
-	if item.totals.Unknown {
-		stats = " ±?"
-	}
 	branch := clean(item.repo.Branch)
-	if ansi.StringWidth(name+" "+branch+" "+count+stats) <= width {
+	if ansi.StringWidth(name+" "+branch+" "+count) <= width {
 		name += " " + branch
 	}
-	if width-len(count+stats) >= 9 {
-		count += stats
-	}
 	return fit(name, max(0, width-len(count)-1)) + " " + count
+}
+
+func (m *model) treeHeader(item row, width int) string {
+	header := "Changes"
+	if !m.focusDiff {
+		header = "› " + header
+	}
+	if item.repo == nil || item.repo.Err != nil {
+		return header
+	}
+	for item.parent >= 0 {
+		item = m.rows[item.parent]
+	}
+	stats := fmt.Sprintf("+%d -%d", item.totals.Added, item.totals.Deleted)
+	if item.totals.Unknown {
+		stats = "±?"
+	}
+	if ansi.StringWidth(header+" "+stats) > width {
+		return stats
+	}
+	return fit(header, width-ansi.StringWidth(stats)) + stats
 }
 
 func (m *model) treeLine(index, width int) string {
@@ -157,14 +126,18 @@ func (m *model) treeLine(index, width int) string {
 	return style.Render(fit(indent+marker+label, width))
 }
 
+func (m *model) diffWidth() int {
+	if m.full || m.width < 2 {
+		return m.width
+	}
+	return m.width - min(36, max(12, m.width/3), m.width/2) - 1
+}
+
 func (m *model) View() string {
 	if m.height < 1 || m.width < 1 {
 		return ""
 	}
-	left := min(36, max(12, m.width/3), m.width/2)
-	if m.full {
-		left = 0
-	}
+	left := max(0, m.width-m.diffWidth()-1)
 	current := m.selected()
 	title := "No changes"
 	if current.repo != nil {
@@ -176,11 +149,9 @@ func (m *model) View() string {
 			}
 		}
 	}
-	header := "Changes"
-	if m.focusDiff {
+	header := m.treeHeader(current, left)
+	if m.focusDiff && ansi.StringWidth(title)+2 <= m.diffWidth() {
 		title = "› " + title
-	} else {
-		header = "› " + header
 	}
 	var screen strings.Builder
 	for y := 0; y < m.height-1; y++ {
@@ -202,7 +173,7 @@ func (m *model) View() string {
 		case current.repo != nil && current.repo.Err != nil && y == 1:
 			line = clean(current.repo.Err.Error())
 		case index < len(m.patch.lines):
-			line = m.patch.lines[index]
+			line = m.patch.lines[index].render(right, m.offset)
 		case current.file.Path != "" && len(m.patch.lines) == 0 && y == 1:
 			line = "Loading…"
 		}
@@ -217,6 +188,9 @@ func (m *model) View() string {
 		footer = fmt.Sprintf("f show all (%d hidden)  ", m.hiddenCount) + footer
 	} else {
 		footer = "f filter  " + footer
+	}
+	if m.focusDiff {
+		footer = "←/→ scroll  " + footer
 	}
 	if m.data.Status != "" {
 		footer = clean(m.data.Status)
