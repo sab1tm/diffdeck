@@ -6,17 +6,18 @@ import (
 )
 
 const (
-	green = lipgloss.Color("#8BC57B")
-	red   = lipgloss.Color("#F08080")
-	blue  = lipgloss.Color("#82B4F5")
+	green       = lipgloss.Color("#8BC57B")
+	red         = lipgloss.Color("#F08080")
+	blue        = lipgloss.Color("#82B4F5")
+	branchColor = lipgloss.Color("#C5A6F7")
 )
 
 var (
 	editor      = lipgloss.NewStyle().Background(lipgloss.Color("#2B2B2B")).Foreground(lipgloss.Color("#BCBEC4"))
 	panel       = editor.Background(lipgloss.Color("#3C3F41"))
 	heading     = panel.Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
-	repository  = editor.Foreground(lipgloss.Color("#D5D8DC")).Bold(true)
-	folderStyle = editor.Foreground(lipgloss.Color("#A9B7C6"))
+	repository  = editor.Background(lipgloss.Color("#343941")).Foreground(lipgloss.Color("#F0F1F3")).Bold(true)
+	folderStyle = editor.Foreground(blue)
 	highlight   = editor.Background(lipgloss.Color("#365880")).Foreground(lipgloss.Color("#FFFFFF"))
 	hunkStyle   = editor.Background(lipgloss.Color("#323D48")).Foreground(lipgloss.Color("#A5C4E5"))
 )

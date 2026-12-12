@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -41,21 +42,50 @@ func tail(text string, width int) string {
 	return text
 }
 
-func (m *model) groupLabel(item row, width int) string {
+func (m *model) repositoryLine(item row, marker string, width int, style lipgloss.Style) string {
 	name, _ := filepath.Rel(m.root, item.repo.Root)
 	if name == "." {
 		name = filepath.Base(m.root)
 	}
-	name = clean(filepath.ToSlash(name))
+	title := marker + clean(filepath.ToSlash(name))
 	if item.repo.Err != nil {
-		return "! " + name + "  " + clean(item.repo.Err.Error())
+		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
 	}
-	count := strconv.Itoa(item.count)
+	count := "  " + strconv.Itoa(item.count)
+	room := width - len(count)
+	if room < 8 {
+		return style.Render(fit(title, width))
+	}
 	branch := clean(item.repo.Branch)
-	if ansi.StringWidth(name+" "+branch+" "+count) <= width {
-		name += " " + branch
+	branchWidth := max(room-ansi.StringWidth(title), room/3)
+	if branch == "" || branchWidth < 6 {
+		return style.Render(fit(title, room) + count)
 	}
-	return fit(name, max(0, width-len(count)-1)) + " " + count
+	titleWidth := room - min(branchWidth, ansi.StringWidth(branch)+4)
+	branchLabel := fit("  ⎇ "+branch, room-titleWidth)
+	return style.Render(fit(title, titleWidth)) + style.Bold(false).Foreground(branchColor).Render(branchLabel) + style.Render(count)
+}
+
+func fileLine(item row, width int, style lipgloss.Style) string {
+	name := clean(path.Base(item.file.Path))
+	plus := "+" + strconv.Itoa(item.file.Added)
+	minus := "-" + strconv.Itoa(item.file.Deleted)
+	column := 4
+	if width < 32 {
+		column = 2
+	}
+	added := style.Foreground(green).Render(fmt.Sprintf(" %*s", column, plus))
+	removed := style.Foreground(red).Render(fmt.Sprintf(" %*s", column, minus))
+	stats := added + removed
+	if item.file.Unknown {
+		stats = style.Render(" ±?")
+	}
+	if width-ansi.StringWidth(stats) < 7 {
+		stats = ""
+	}
+	available := width - ansi.StringWidth(stats)
+	indent := strings.Repeat(" ", min(2*item.depth+2, max(0, available-12)))
+	return style.Render(fit(indent+name, available)) + stats
 }
 
 func (m *model) treeHeader(item row, width int) string {
@@ -82,42 +112,41 @@ func (m *model) treeLine(index, width int) string {
 		return editor.Render(fit("", width))
 	}
 	item := m.rows[index]
-	indent := strings.Repeat(" ", min(item.depth, max(0, width-9)))
-	marker := "▾ "
-	if m.collapsed[item.key()] {
-		marker = "▸ "
-	}
 	style := repository
-	available := width - len(indent) - 2
-	var label string
 	switch {
 	case item.file.Path != "":
-		marker = string(item.file.Kind) + " "
-		label = tail(clean(path.Base(item.file.Path)), available)
+		style = editor
 		switch item.file.Kind {
 		case 'A':
 			style = editor.Foreground(green)
 		case 'D':
 			style = editor.Foreground(red)
-		default:
-			style = editor.Foreground(blue)
 		}
 	case item.dir != "":
 		style = folderStyle
-		parent := m.rows[item.parent]
-		label = tail(clean(strings.TrimPrefix(item.dir, parent.dir+"/")), available)
-	default:
-		label = m.groupLabel(item, available)
 	}
+	prefix := ""
 	if index == m.cursor {
-		text := fit(indent+marker+label, width)
-		selected := highlight.Render(text)
-		if selected == text {
-			return fit("› "+text, width)
+		style = highlight
+		if style.Render("x") == "x" {
+			prefix = "› "
+			width = max(0, width-2)
 		}
-		return selected
 	}
-	return style.Render(fit(indent+marker+label, width))
+	if item.file.Path != "" {
+		return prefix + fileLine(item, width, style)
+	}
+	marker := "▾ "
+	if m.collapsed[item.key()] {
+		marker = "▸ "
+	}
+	if item.dir == "" {
+		return prefix + m.repositoryLine(item, marker, width, style)
+	}
+	indent := strings.Repeat(" ", min(2*item.depth, max(0, width-10)))
+	parent := m.rows[item.parent]
+	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/")) + "/"
+	return prefix + style.Render(fit(indent+marker+tail(label, width-len(indent)-2), width))
 }
 
 func (m *model) View() string {

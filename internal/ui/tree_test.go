@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"testing"
 
@@ -57,5 +58,24 @@ func TestTreeAndDiffNavigation(t *testing.T) {
 	m.Update(result{id: id, lines: []patchLine{{body: "late patch"}}})
 	if m.showDiff || m.selected().file.Path != "two.go" || len(m.patch.lines) != 0 || !strings.Contains(m.View(), "one.go") {
 		t.Fatal(m.View())
+	}
+}
+
+func TestTreeLabelsAndLineCounts(t *testing.T) {
+	m := New(context.Background(), ".", nil, nil).(*model)
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Branch: "dev", Changes: []worktree.Change{
+		{Path: "src/example.go", Kind: 'M', Counts: worktree.Counts{Added: 123, Deleted: 12}},
+		{Path: "src/new.go", Kind: 'A', Counts: worktree.Counts{Added: 2}},
+	}}
+	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
+	m.rebuild(row{})
+	for i, want := range []string{"⎇ dev", "src/", "example.go", "new.go"} {
+		line := ansi.Strip(m.treeLine(i, 48))
+		if !strings.Contains(line, want) || ansi.StringWidth(line) != 48 || strings.Contains(line, "M example.go") || strings.Contains(line, "A new.go") {
+			t.Fatal(line)
+		}
+	}
+	if got := strings.Fields(ansi.Strip(m.treeLine(2, 32))); strings.Join(got[len(got)-2:], " ") != "+123 -12" {
+		t.Fatal(got)
 	}
 }
