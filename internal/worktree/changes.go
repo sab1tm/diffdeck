@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,7 +61,7 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 	if snapshot.Branch == "" {
 		snapshot.Branch = "detached"
 	}
-	args := append(slices.Clone(diffOptions), "--name-status", "-z", snapshot.Base, "--")
+	args := append(slices.Clone(diffOptions), "--raw", "--numstat", "-z", snapshot.Base, "--")
 	tracked, err := g.output(ctx, repo.Root, args...)
 	if err != nil {
 		snapshot.Err = err
@@ -71,10 +72,11 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 		snapshot.Err = err
 		return snapshot
 	}
+	nested := nestedRoots(repo.Root, roots)
 	changes := parseChanges(tracked)
 	recreated := make(map[string]bool)
 	for path, change := range changes {
-		if nestedPath(repo.Root, path, roots, true) {
+		if nestedPath(repo.Root, path, nested, true) {
 			delete(changes, path)
 			continue
 		}
@@ -84,16 +86,14 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 			}
 		}
 	}
-	var index string
 	if len(recreated) > 0 {
-		var cleanup func()
-		index, cleanup, err = g.headIndex(ctx, snapshot)
+		index, cleanup, err := g.headIndex(ctx, snapshot)
 		if err != nil {
 			snapshot.Err = err
 			return snapshot
 		}
-		defer cleanup()
 		out, _, err := g.runWithIndex(ctx, repo.Root, index, 16*1024*1024, nil, args...)
+		cleanup()
 		if err != nil {
 			snapshot.Err = err
 			return snapshot
@@ -108,26 +108,44 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 			}
 		}
 	}
+	budget := int64(8 << 20)
 	for _, path := range strings.Split(untracked, "\x00") {
-		if path == "" || strings.HasSuffix(path, "/") || nestedPath(repo.Root, path, roots, false) || recreated[path] {
+		if path == "" || strings.HasSuffix(path, "/") || nestedPath(repo.Root, path, nested, false) || recreated[path] {
 			continue
 		}
-		changes[path] = Change{Path: path, Kind: 'A', Untracked: true}
+		change := Change{Path: path, Kind: 'A', Untracked: true}
+		change.Counts = newFileCounts(filepath.Join(repo.Root, filepath.FromSlash(path)), &budget)
+		changes[path] = change
 	}
-	for _, change := range changes {
-		snapshot.Changes = append(snapshot.Changes, change)
-	}
-	slices.SortFunc(snapshot.Changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
-	g.populateCounts(ctx, &snapshot, index)
+	snapshot.Changes = slices.SortedFunc(maps.Values(changes), func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
 	return snapshot
 }
 
+// parseChanges reads `git diff --raw --numstat -z` output.
 func parseChanges(list string) map[string]Change {
 	result := make(map[string]Change)
+	counts := make(map[string]Counts)
 	fields := strings.Split(list, "\x00")
-	for i := 0; i+1 < len(fields) && fields[i] != ""; i += 2 {
-		path := fields[i+1]
-		result[path] = Change{Path: path, Kind: fields[i][0]}
+	for i := 0; i < len(fields); i++ {
+		field := fields[i]
+		if strings.HasPrefix(field, ":") {
+			if i+1 < len(fields) {
+				i++
+				result[fields[i]] = Change{Path: fields[i], Kind: field[len(field)-1]}
+			}
+			continue
+		}
+		if stats := strings.SplitN(field, "\t", 3); len(stats) == 3 {
+			added, _ := strconv.Atoi(stats[0])
+			deleted, _ := strconv.Atoi(stats[1])
+			counts[stats[2]] = Counts{Added: added, Deleted: deleted}
+		}
+	}
+	for path, change := range result {
+		count, ok := counts[path]
+		count.Unknown = !ok
+		change.Counts = count
+		result[path] = change
 	}
 	return result
 }
@@ -146,10 +164,24 @@ func (g *Git) headIndex(ctx context.Context, snapshot Snapshot) (string, func(),
 	return index, cleanup, nil
 }
 
-func nestedPath(root, path string, roots []string, allowRoot bool) bool {
+// nestedRoots returns the repositories located inside root.
+func nestedRoots(root string, roots []string) []string {
+	var nested []string
+	for _, other := range roots {
+		if other != root && Contains(root, other) {
+			nested = append(nested, other)
+		}
+	}
+	return nested
+}
+
+func nestedPath(root, path string, nested []string, allowRoot bool) bool {
+	if len(nested) == 0 {
+		return false
+	}
 	full := filepath.Join(root, filepath.FromSlash(path))
-	for _, nested := range roots {
-		if nested != root && Contains(root, nested) && Contains(nested, full) && (!allowRoot || full != nested) {
+	for _, dir := range nested {
+		if Contains(dir, full) && (!allowRoot || full != dir) {
 			return true
 		}
 	}

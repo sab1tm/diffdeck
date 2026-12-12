@@ -8,6 +8,7 @@ import (
 
 	"diffdeck/internal/ui"
 	"diffdeck/internal/worktree"
+
 	tea "github.com/charmbracelet/bubbletea"
 )
 

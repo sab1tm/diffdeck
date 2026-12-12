@@ -25,8 +25,9 @@ func NewGit() (*Git, error) {
 }
 
 type limitedBuffer struct {
-	buffer bytes.Buffer
-	limit  int
+	buffer   bytes.Buffer
+	limit    int
+	exceeded bool
 }
 
 var errOutputLimit = errors.New("Git output exceeded the limit")
@@ -34,6 +35,7 @@ var errOutputLimit = errors.New("Git output exceeded the limit")
 func (b *limitedBuffer) Write(data []byte) (int, error) {
 	remaining := b.limit - b.buffer.Len()
 	if len(data) > remaining {
+		b.exceeded = true
 		n, _ := b.buffer.Write(data[:remaining])
 		return n, errOutputLimit
 	}
@@ -78,7 +80,7 @@ func (g *Git) runWithIndex(ctx context.Context, dir, index string, limit int, in
 	if ctx.Err() != nil {
 		return nil, -1, ctx.Err()
 	}
-	if out.buffer.Len() == limit {
+	if out.exceeded {
 		return out.buffer.Bytes(), -1, errOutputLimit
 	}
 	if err == nil {

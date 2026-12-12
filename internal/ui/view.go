@@ -54,50 +54,36 @@ func compactPath(value string, width int) string {
 	if len(parts) < 3 {
 		return ansi.Truncate(value, width, "…")
 	}
-	left := []string{parts[0]}
-	right := []string{parts[len(parts)-1]}
-	leftIndex, rightIndex := 1, len(parts)-2
-	for leftIndex <= rightIndex {
-		candidateLeft := append([]string(nil), left...)
-		candidateRight := append([]string(nil), right...)
-		if ansi.StringWidth(strings.Join(left, "/")) <= ansi.StringWidth(strings.Join(reverse(right), "/")) {
-			candidateLeft = append(candidateLeft, parts[leftIndex])
-			if ansi.StringWidth(strings.Join(candidateLeft, "/")+"/…/"+strings.Join(reverse(candidateRight), "/")) > width {
-				break
-			}
-			left = candidateLeft
-			leftIndex++
-		} else {
-			candidateRight = append(candidateRight, parts[rightIndex])
-			if ansi.StringWidth(strings.Join(candidateLeft, "/")+"/…/"+strings.Join(reverse(candidateRight), "/")) > width {
-				break
-			}
-			right = candidateRight
-			rightIndex--
-		}
+	// Keep parts[:left] and parts[right:], growing the narrower side first.
+	join := func(left, right int) string {
+		return strings.Join(parts[:left], "/") + "/…/" + strings.Join(parts[right:], "/")
 	}
-	result := strings.Join(left, "/") + "/…/" + strings.Join(reverse(right), "/")
-	if ansi.StringWidth(result) <= width {
+	left, right := 1, len(parts)-1
+	for left < right {
+		nextLeft, nextRight := left, right
+		if ansi.StringWidth(strings.Join(parts[:left], "/")) <= ansi.StringWidth(strings.Join(parts[right:], "/")) {
+			nextLeft++
+		} else {
+			nextRight--
+		}
+		if ansi.StringWidth(join(nextLeft, nextRight)) > width {
+			break
+		}
+		left, right = nextLeft, nextRight
+	}
+	if result := join(left, right); ansi.StringWidth(result) <= width {
 		return result
 	}
 	return ansi.Truncate(value, width, "…")
 }
 
-func reverse(values []string) []string {
-	result := make([]string, len(values))
-	for i := range values {
-		result[len(values)-1-i] = values[i]
-	}
-	return result
+// repoName is the repository label shown in the tree and header.
+func repoName(repo *worktree.Snapshot) string {
+	return filepath.Base(repo.Root)
 }
 
 func (m *model) repositoryLine(item row, marker string, width int, style lipgloss.Style) string {
-	name, _ := filepath.Rel(m.root, item.repo.Root)
-	if name == "." {
-		name = filepath.Base(m.root)
-	}
-	name = filepath.Base(name)
-	title := marker + m.icons.repo + " " + clean(filepath.ToSlash(name))
+	title := marker + m.icons.repo + " " + clean(repoName(item.repo))
 	if item.repo.Err != nil {
 		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
 	}
@@ -162,17 +148,7 @@ func (m *model) selectedPath(item row) string {
 	if item.repo == nil {
 		return "Changes"
 	}
-	repo, _ := filepath.Rel(m.root, item.repo.Root)
-	if repo == "." {
-		repo = filepath.Base(m.root)
-	}
-	if item.file.Path != "" {
-		return filepath.ToSlash(filepath.Join(filepath.Base(repo), item.file.Path))
-	}
-	if item.dir != "" {
-		return filepath.ToSlash(filepath.Join(filepath.Base(repo), item.dir))
-	}
-	return filepath.Base(repo)
+	return clean(path.Join(repoName(item.repo), item.dir, item.file.Path))
 }
 
 func (m *model) treeHeader(item row) string {
@@ -329,7 +305,7 @@ func (m *model) View() string {
 		case !m.showDiff && len(m.rows) == 0:
 			line = m.emptyLine(y)
 		case !m.showDiff:
-			line = m.treeLine(m.treeIndex(y), m.width)
+			line = fit(m.treeLine(m.treeIndex(y), m.width), m.width)
 		case m.scroll+y < len(m.patch.lines):
 			index := m.scroll + y
 			marker := " "
@@ -343,7 +319,7 @@ func (m *model) View() string {
 		default:
 			line = editor.Render(fit("", m.width))
 		}
-		screen.WriteString(fit(line, m.width))
+		screen.WriteString(line)
 		screen.WriteByte('\n')
 	}
 	screen.WriteString(panel.Render(fit(footer, m.width)))

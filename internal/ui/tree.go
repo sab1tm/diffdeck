@@ -183,3 +183,13 @@ func (m *model) activate() {
 		m.toggle(!m.collapsed[item.key()])
 	}
 }
+
+func (m *model) treeIndex(y int) int {
+	index := m.top + y
+	if y == 0 && m.height > 3 && index < len(m.rows) {
+		for m.rows[index].parent >= 0 {
+			index = m.rows[index].parent
+		}
+	}
+	return index
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestChangeJumpsAndFreeScrolling(t *testing.T) {
@@ -20,6 +21,11 @@ func TestChangeJumpsAndFreeScrolling(t *testing.T) {
 	m.Update(result{id: 1, lines: lines, changes: starts})
 	if m.scroll != 7 {
 		t.Fatal(m.scroll)
+	}
+	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+		if ansi.StringWidth(line) != m.width {
+			t.Fatalf("line width %d: %q", ansi.StringWidth(line), line)
+		}
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyDown})
 	if m.scroll != 19 || m.active != 1 {

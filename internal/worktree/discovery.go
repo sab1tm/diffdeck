@@ -54,22 +54,17 @@ func (g *Git) Resolve(ctx context.Context, dir string) Repository {
 		repo.Err = err
 		return repo
 	}
-	for _, item := range []struct {
-		arg  string
-		dest *string
-	}{
-		{"--show-toplevel", &repo.Root},
-		{"--absolute-git-dir", &repo.GitDir},
-		{"--git-common-dir", &repo.CommonDir},
-	} {
-		out, err := g.output(ctx, dir, "rev-parse", "--path-format=absolute", item.arg)
-		if err != nil {
-			repo.Err = err
-			repo.Root = dir
-			return repo
-		}
-		*item.dest = filepath.Clean(strings.TrimSuffix(out, "\n"))
+	out, err := g.output(ctx, dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir")
+	if err != nil {
+		repo.Err = err
+		return repo
 	}
+	paths := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(paths) != 3 {
+		repo.Err = fmt.Errorf("unexpected rev-parse output: %q", out)
+		return repo
+	}
+	repo.Root, repo.GitDir, repo.CommonDir = filepath.Clean(paths[0]), filepath.Clean(paths[1]), filepath.Clean(paths[2])
 	if !filepath.IsAbs(repo.Root) || !filepath.IsAbs(repo.GitDir) || !filepath.IsAbs(repo.CommonDir) {
 		repo.Err = fmt.Errorf("Git returned a relative repository path")
 	}

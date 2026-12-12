@@ -209,3 +209,14 @@ func TestTreeClickAndIndentation(t *testing.T) {
 		t.Fatal(m.View())
 	}
 }
+
+func TestTreeHeaderEscapesControlCharacters(t *testing.T) {
+	m := New(context.Background(), "/workspace", nil, nil)
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "/workspace/service"}, Changes: []worktree.Change{{Path: "evil\x1b[2Jname", Kind: 'A'}}}
+	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
+	m.rebuild(row{})
+	m.width = 80
+	if header := m.treeHeader(m.selected()); strings.Contains(header, "\x1b[2J") {
+		t.Fatalf("%q", header)
+	}
+}

@@ -57,6 +57,9 @@ func TestSnapshotUsesWorkingCopy(t *testing.T) {
 	if snapshot.Err != nil || len(snapshot.Changes) != 1 || snapshot.Changes[0].Path != "-résumé.txt" {
 		t.Fatalf("snapshot: %+v", snapshot)
 	}
+	if counts := snapshot.Changes[0].Counts; counts != (Counts{Added: 1, Deleted: 1}) {
+		t.Fatalf("counts: %+v", counts)
+	}
 	patch, err := git.Diff(ctx, snapshot, snapshot.Changes[0])
 	if err != nil || !strings.Contains(patch.Text, "-before\n+after") {
 		t.Fatalf("patch: %+v, %v", patch, err)

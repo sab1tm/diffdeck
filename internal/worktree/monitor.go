@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -298,17 +299,33 @@ func (m *monitor) publish(updates chan<- Update) {
 	roots := slices.Sorted(maps.Keys(m.repos))
 	update := Update{Touched: m.touched}
 	m.touched = make(map[string]bool)
+	var dirty []string
 	for _, root := range roots {
-		if m.ctx.Err() != nil {
-			return
-		}
 		if m.dirty[root] {
 			if m.repos[root].Err != nil {
 				m.register(m.git.Resolve(m.ctx, root))
 			}
-			snapshot := m.git.Snapshot(m.ctx, m.repos[root], roots)
-			m.snapshots[root] = &snapshot
+			dirty = append(dirty, root)
 		}
+	}
+	// Git.slots bounds the number of concurrent Git processes.
+	snapshots := make([]Snapshot, len(dirty))
+	var wg sync.WaitGroup
+	for i, root := range dirty {
+		wg.Add(1)
+		go func(repo Repository) {
+			defer wg.Done()
+			snapshots[i] = m.git.Snapshot(m.ctx, repo, roots)
+		}(m.repos[root])
+	}
+	wg.Wait()
+	if m.ctx.Err() != nil {
+		return
+	}
+	for i, root := range dirty {
+		m.snapshots[root] = &snapshots[i]
+	}
+	for _, root := range roots {
 		update.Repos = append(update.Repos, m.snapshots[root])
 	}
 	clear(m.dirty)
