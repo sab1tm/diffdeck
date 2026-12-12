@@ -85,6 +85,21 @@ func TestTreeLabelsAndLineCounts(t *testing.T) {
 	}
 }
 
+func TestTreeHeaderShowsSelectedPath(t *testing.T) {
+	m := New(context.Background(), "/workspace", nil, nil)
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "/workspace/service"}, Branch: "dev", Changes: []worktree.Change{{Path: "src/main.go", Kind: 'M'}}}
+	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
+	m.rebuild(row{})
+	m.width = 80
+	header := ansi.Strip(m.treeHeader(m.selected()))
+	if !strings.Contains(header, "service/src/main.go") {
+		t.Fatal(header)
+	}
+	if got := ansi.Strip(m.treeLine(0, 80)); !strings.Contains(got, "service") || strings.Contains(got, "workspace/service") {
+		t.Fatal(got)
+	}
+}
+
 func TestPinnedRepositoryAndActivity(t *testing.T) {
 	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 5})
@@ -95,7 +110,7 @@ func TestPinnedRepositoryAndActivity(t *testing.T) {
 	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}, Touched: map[string]bool{filepath.Join("project", "src", "c"): true}})
 	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "project") || !strings.Contains(view, "3 files") || strings.Contains(view, "-0") || strings.Contains(view, "src/") || !m.isRecent(m.selected()) {
+	if !strings.Contains(view, "project/src/c") || !strings.Contains(view, "3 files") || strings.Contains(view, "-0") || !m.isRecent(m.selected()) {
 		t.Fatal(view)
 	}
 	m.Update(flashExpired(time.Now().Add(2 * time.Second)))

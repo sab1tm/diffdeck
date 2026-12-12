@@ -48,6 +48,7 @@ func (m *model) repositoryLine(item row, marker string, width int, style lipglos
 	if name == "." {
 		name = filepath.Base(m.root)
 	}
+	name = filepath.Base(name)
 	title := marker + m.icons.repo + " " + clean(filepath.ToSlash(name))
 	if item.repo.Err != nil {
 		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
@@ -74,7 +75,7 @@ func (m *model) fileLine(item row, width int, style lipgloss.Style) string {
 		stats = ""
 	}
 	available := width - ansi.StringWidth(stats)
-	indent := min(item.depth, max(0, available-12))
+	indent := min(item.depth, min(6, max(0, available-12)))
 	prefix := style.Render(strings.Repeat(" ", indent))
 	available -= indent
 	if m.icons.nerd && available >= 10 {
@@ -109,8 +110,25 @@ func lineCounts(counts worktree.Counts, style lipgloss.Style, width int) string 
 	return style.Foreground(green).Render(fmt.Sprintf(" %*s", column, plus)) + style.Foreground(red).Render(fmt.Sprintf(" %*s", column, minus))
 }
 
-func (m *model) treeHeader() string {
-	title := "Changes"
+func (m *model) selectedPath(item row) string {
+	if item.repo == nil {
+		return "Changes"
+	}
+	repo, _ := filepath.Rel(m.root, item.repo.Root)
+	if repo == "." {
+		repo = filepath.Base(m.root)
+	}
+	if item.file.Path != "" {
+		return filepath.ToSlash(filepath.Join(filepath.Base(repo), item.file.Path))
+	}
+	if item.dir != "" {
+		return filepath.ToSlash(filepath.Join(filepath.Base(repo), item.dir))
+	}
+	return filepath.Base(repo)
+}
+
+func (m *model) treeHeader(item row) string {
+	title := m.selectedPath(item)
 	if m.files > 0 {
 		title += fmt.Sprintf(" · %d file", m.files)
 		if m.files != 1 {
@@ -205,7 +223,7 @@ func (m *model) treeLine(index, width int) string {
 		return prefix + m.repositoryLine(item, marker, width, style)
 	}
 	marker += folderIcon + " "
-	indent := min(item.depth, max(0, width-10))
+	indent := min(item.depth, min(6, max(0, width-10)))
 	prefix += style.Render(strings.Repeat(" ", indent))
 	width -= indent
 	parent := m.rows[item.parent]
@@ -218,7 +236,7 @@ func (m *model) View() string {
 		return ""
 	}
 	current := m.selected()
-	header := m.treeHeader()
+	header := m.treeHeader(current)
 	footer := "Enter diff  ←/→ folders  f filter  q quit"
 	if m.filter && m.hiddenCount > 0 {
 		footer = fmt.Sprintf("Enter diff  f show %d hidden  ←/→ folders  q quit", m.hiddenCount)
