@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -82,42 +83,78 @@ func fit(text string, width int) string {
 	return text + strings.Repeat(" ", max(0, width-ansi.StringWidth(text)))
 }
 
+func tail(text string, width int) string {
+	if width < 1 {
+		return ""
+	}
+	if excess := ansi.StringWidth(text) - width; excess > 0 {
+		return ansi.TruncateLeft(text, excess+1, "…")
+	}
+	return text
+}
+
+func (m *model) groupLabel(item row, width int) string {
+	name, _ := filepath.Rel(m.root, item.repo.Root)
+	if name == "." {
+		name = filepath.Base(m.root)
+	}
+	name = clean(filepath.ToSlash(name))
+	if item.repo.Err != nil {
+		return "! " + name
+	}
+	count := strconv.Itoa(item.count)
+	stats := fmt.Sprintf(" +%d -%d", item.totals.Added, item.totals.Deleted)
+	if item.totals.Unknown {
+		stats = " ±?"
+	}
+	branch := clean(item.repo.Branch)
+	if ansi.StringWidth(name+" "+branch+" "+count+stats) <= width {
+		name += " " + branch
+	}
+	if width-len(count+stats) >= 9 {
+		count += stats
+	}
+	return fit(name, max(0, width-len(count)-1)) + " " + count
+}
+
 func (m *model) treeLine(index, width int) string {
 	if index >= len(m.rows) {
 		return fit("", width)
 	}
 	item := m.rows[index]
+	indent := strings.Repeat(" ", min(item.depth, max(0, width-9)))
+	marker := "▾ "
+	if m.collapsed[item.key()] {
+		marker = "▸ "
+	}
+	style := accent
+	available := width - len(indent) - 2
 	var label string
-	if item.file.Path == "" {
-		name, _ := filepath.Rel(m.root, item.repo.Root)
-		if name == "." {
-			name = filepath.Base(m.root)
+	switch {
+	case item.file.Path != "":
+		marker = string(item.file.Kind) + " "
+		label = tail(clean(path.Base(item.file.Path)), available)
+		switch item.file.Kind {
+		case 'A':
+			style = added
+		case 'D':
+			style = removed
+		default:
+			style = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 		}
-		marker := "▾ "
-		if m.collapsed[item.repo.Root] {
-			marker = "▸ "
-		}
-		label = marker + clean(filepath.ToSlash(name))
-		if item.repo.Err != nil {
-			label += " !"
-		} else if ansi.StringWidth(label+" "+item.repo.Branch) <= width {
-			label += " " + clean(item.repo.Branch)
-		}
-	} else {
-		path := clean(item.file.Path)
-		if excess := ansi.StringWidth(path) - (width - 3); excess > 0 {
-			path = ansi.TruncateLeft(path, excess+1, "…")
-		}
-		label = fmt.Sprintf(" %c %s", item.file.Kind, path)
+	case item.dir != "":
+		parent := m.rows[item.parent]
+		label = tail(clean(strings.TrimPrefix(item.dir, parent.dir+"/")), available)
+	default:
+		label = m.groupLabel(item, available)
 	}
-	label = fit(label, width)
 	if index == m.cursor {
-		return highlight.Render(label)
+		return highlight.Render(fit(indent+marker+label, width))
 	}
-	if item.file.Path == "" {
-		return accent.Render(label)
+	if item.file.Path != "" {
+		return fit(indent+style.Render(marker)+label, width)
 	}
-	return label
+	return style.Render(fit(indent+marker+label, width))
 }
 
 func (m *model) View() string {
@@ -134,6 +171,9 @@ func (m *model) View() string {
 		title = clean(current.file.Path)
 		if title == "" {
 			title = clean(filepath.Base(current.repo.Root))
+			if current.dir != "" {
+				title = clean(current.dir)
+			}
 		}
 	}
 	header := "Changes"
@@ -158,7 +198,7 @@ func (m *model) View() string {
 		index := m.scroll + y - 1
 		switch {
 		case y == 0:
-			line = accent.Render(title)
+			line = accent.Render(tail(title, right))
 		case current.repo != nil && current.repo.Err != nil && y == 1:
 			line = clean(current.repo.Err.Error())
 		case index < len(m.patch.lines):
@@ -172,6 +212,11 @@ func (m *model) View() string {
 	footer := "Tab focus  Enter expand  q quit"
 	if m.full {
 		footer = "Esc back  q quit"
+	}
+	if m.filter {
+		footer = fmt.Sprintf("f show all (%d hidden)  ", m.hiddenCount) + footer
+	} else {
+		footer = "f filter  " + footer
 	}
 	if m.data.Status != "" {
 		footer = clean(m.data.Status)

@@ -11,6 +11,7 @@ import (
 )
 
 type Change struct {
+	Counts
 	Path      string
 	Kind      byte
 	Untracked bool
@@ -82,8 +83,10 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 			}
 		}
 	}
+	var index string
 	if len(recreated) > 0 {
-		index, cleanup, err := g.headIndex(ctx, snapshot)
+		var cleanup func()
+		index, cleanup, err = g.headIndex(ctx, snapshot)
 		if err != nil {
 			snapshot.Err = err
 			return snapshot
@@ -114,6 +117,7 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 		snapshot.Changes = append(snapshot.Changes, change)
 	}
 	slices.SortFunc(snapshot.Changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
+	g.populateCounts(ctx, &snapshot, index)
 	return snapshot
 }
 

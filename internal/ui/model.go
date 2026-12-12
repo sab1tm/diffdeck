@@ -2,14 +2,10 @@ package ui
 
 import (
 	"context"
+
 	"diffdeck/internal/worktree"
 	tea "github.com/charmbracelet/bubbletea"
 )
-
-type row struct {
-	repo *worktree.Snapshot
-	file worktree.Change
-}
 
 type result struct {
 	id        uint64
@@ -24,6 +20,9 @@ type model struct {
 	updates             <-chan worktree.Update
 	data                worktree.Update
 	collapsed           map[string]bool
+	exclude             map[string]bool
+	filter              bool
+	hiddenCount         int
 	rows                []row
 	cursor, top, scroll int
 	width, height       int
@@ -34,7 +33,12 @@ type model struct {
 }
 
 func New(ctx context.Context, root string, git *worktree.Git, updates <-chan worktree.Update) tea.Model {
-	return &model{ctx: ctx, root: root, git: git, updates: updates, collapsed: make(map[string]bool), data: worktree.Update{Status: "Scanning…"}}
+	return &model{
+		ctx: ctx, root: root, git: git, updates: updates,
+		collapsed: make(map[string]bool),
+		filter:    true, exclude: filters(),
+		data: worktree.Update{Status: "Scanning…"},
+	}
 }
 
 func (m *model) Init() tea.Cmd {
@@ -55,44 +59,9 @@ func (m *model) selected() row {
 	return m.rows[m.cursor]
 }
 
-func (m *model) rebuild(previous row) {
-	m.rows = nil
-	selected := -1
-	for _, repo := range m.data.Repos {
-		if len(repo.Changes) == 0 && repo.Err == nil {
-			continue
-		}
-		same := previous.repo != nil && previous.repo.Root == repo.Root
-		if same && (previous.file.Path == "" || m.collapsed[repo.Root]) {
-			selected = len(m.rows)
-		}
-		m.rows = append(m.rows, row{repo: repo})
-		if m.collapsed[repo.Root] {
-			continue
-		}
-		for _, file := range repo.Changes {
-			if same && previous.file.Path == file.Path {
-				selected = len(m.rows)
-			}
-			m.rows = append(m.rows, row{repo, file})
-		}
-	}
-	if selected < 0 {
-		selected = min(m.cursor, len(m.rows)-1)
-		if selected >= 0 && m.rows[selected].file.Path == "" && selected+1 < len(m.rows) && m.rows[selected+1].file.Path != "" {
-			selected++
-		}
-	}
-	m.cursor = max(0, selected)
-	if len(m.rows) == 0 {
-		m.focusDiff = false
-		m.full = false
-	}
-}
-
 func (m *model) load(previous row) tea.Cmd {
 	current := m.selected()
-	if previous == current {
+	if previous.repo == current.repo && previous.file == current.file {
 		return nil
 	}
 	m.request++
@@ -144,6 +113,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.full {
 				m.focusDiff = !m.focusDiff
 			}
+		case "f":
+			m.filter = !m.filter
+			m.rebuild(previous)
 		case "enter":
 			if previous.file.Path != "" {
 				m.full = true
@@ -164,8 +136,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "left", "right":
 			if !m.focusDiff && previous.repo != nil {
-				m.collapsed[previous.repo.Root] = key == "left"
-				m.rebuild(previous)
+				m.toggle(key == "left")
 			}
 		}
 	}
