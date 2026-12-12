@@ -114,3 +114,44 @@ func TestNewFilesAndPatchLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestFullFileContextAndOversizedFallback(t *testing.T) {
+	git, err := NewGit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"config", "core.autocrlf", "false"}} {
+		if err := exec.Command(git.path, append([]string{"-C", root}, args...)...).Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(text string) {
+		if err := os.WriteFile(filepath.Join(root, "example"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	for _, size := range []int{20, MaxPatchBytes / 4} {
+		prefix := "first\n" + strings.Repeat("context\n", size)
+		suffix := strings.Repeat("context\n", 20) + "last\n"
+		write(prefix + "old\n" + suffix)
+		for _, args := range [][]string{{"add", "example"}, {"-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgSign=false", "commit", "-qm", "base"}} {
+			if err := exec.Command(git.path, append([]string{"-C", root}, args...)...).Run(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(prefix + "new\n" + suffix)
+		snapshot := git.Snapshot(ctx, git.Resolve(ctx, root), nil)
+		patch, err := git.Diff(ctx, snapshot, Change{Path: "example", Kind: 'M'})
+		if err != nil || !strings.Contains(patch.Text, "-old\n+new") {
+			t.Fatalf("missing edit: %v", err)
+		}
+		if size == 20 && (!strings.Contains(patch.Text, " first\n") || !strings.Contains(patch.Text, " last\n")) {
+			t.Fatal("incomplete context")
+		}
+		if patch.Truncated != (size > 20) {
+			t.Fatal("wrong truncation status")
+		}
+	}
+}

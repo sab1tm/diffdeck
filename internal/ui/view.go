@@ -47,7 +47,7 @@ func (m *model) repositoryLine(item row, marker string, width int, style lipglos
 	if name == "." {
 		name = filepath.Base(m.root)
 	}
-	title := marker + clean(filepath.ToSlash(name))
+	title := marker + "◆ " + clean(filepath.ToSlash(name))
 	if item.repo.Err != nil {
 		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
 	}
@@ -143,10 +143,11 @@ func (m *model) treeLine(index, width int) string {
 	if item.dir == "" {
 		return prefix + m.repositoryLine(item, marker, width, style)
 	}
+	marker += "📁 "
 	indent := strings.Repeat(" ", min(2*item.depth, max(0, width-10)))
 	parent := m.rows[item.parent]
 	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/")) + "/"
-	return prefix + style.Render(fit(indent+marker+tail(label, width-len(indent)-2), width))
+	return prefix + style.Render(fit(indent+marker+tail(label, width-len(indent)-ansi.StringWidth(marker)), width))
 }
 
 func (m *model) View() string {
@@ -164,9 +165,18 @@ func (m *model) View() string {
 	}
 	if m.showDiff {
 		header = tail(clean(current.file.Path), m.width)
-		footer = "Esc tree  ←/→ scroll  q quit"
+		footer = "Esc tree  ↑/↓ change  PgUp/PgDn scroll  ←/→ pan  q quit"
+		if len(m.patch.changes) > 0 {
+			counter := fmt.Sprintf("  %d/%d", m.active+1, len(m.patch.changes))
+			if m.active < 0 {
+				counter = fmt.Sprintf("  %d changes", len(m.patch.changes))
+			}
+			if m.width > len(counter)+10 {
+				header = fit(tail(clean(current.file.Path), m.width-len(counter)), m.width-len(counter)) + counter
+			}
+		}
 		if m.patch.truncated {
-			footer = "Esc tree  Diff truncated  q quit"
+			footer = "Esc tree  Diff truncated  ↑/↓ change"
 		}
 	}
 	if m.data.Status != "" {
@@ -188,7 +198,13 @@ func (m *model) View() string {
 		case !m.showDiff:
 			line = m.treeLine(m.top+y, m.width)
 		case m.scroll+y < len(m.patch.lines):
-			line = m.patch.lines[m.scroll+y].render(m.width, m.offset)
+			index := m.scroll + y
+			marker := " "
+			if m.active >= 0 && m.active < len(m.patch.changes) && m.patch.changes[m.active] == index {
+				marker = "›"
+			}
+			entry := m.patch.lines[index]
+			line = background(entry.kind).Foreground(blue).Render(marker) + entry.render(m.width-1, m.offset)
 		case len(m.patch.lines) == 0 && y == 0:
 			line = editor.Render(fit("Loading…", m.width))
 		default:

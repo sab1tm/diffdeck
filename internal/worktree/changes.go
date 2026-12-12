@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -157,7 +158,7 @@ func nestedPath(root, path string, roots []string, allowRoot bool) bool {
 
 func (g *Git) Diff(ctx context.Context, snapshot Snapshot, change Change) (Patch, error) {
 	args := append(slices.Clone(diffOptions),
-		"--src-prefix=a/", "--dst-prefix=b/", "-U3",
+		"--src-prefix=a/", "--dst-prefix=b/",
 		"--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ",
 	)
 	index := ""
@@ -170,6 +171,7 @@ func (g *Git) Diff(ctx context.Context, snapshot Snapshot, change Change) (Patch
 		}
 		defer cleanup()
 	}
+	contextArg := len(args)
 	if change.Untracked {
 		path := filepath.Join(snapshot.Root, filepath.FromSlash(change.Path))
 		info, err := os.Lstat(path)
@@ -184,9 +186,16 @@ func (g *Git) Diff(ctx context.Context, snapshot Snapshot, change Change) (Patch
 		}
 		args = append(args, "--no-index", "--", "/dev/null", change.Path)
 	} else {
-		args = append(args, snapshot.Base, "--", change.Path)
+		args = append(args, "-U"+strconv.Itoa(MaxPatchBytes), snapshot.Base, "--", change.Path)
 	}
 	out, code, err := g.runWithIndex(ctx, snapshot.Root, index, MaxPatchBytes, nil, args...)
+	if errors.Is(err, errOutputLimit) && !change.Untracked {
+		args[contextArg] = "-U3"
+		out, _, err = g.runWithIndex(ctx, snapshot.Root, index, MaxPatchBytes, nil, args...)
+		if err == nil || errors.Is(err, errOutputLimit) {
+			return Patch{Text: string(out), Truncated: true}, nil
+		}
+	}
 	if errors.Is(err, errOutputLimit) {
 		return Patch{Text: string(out), Truncated: true}, nil
 	}

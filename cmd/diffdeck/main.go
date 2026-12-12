@@ -49,6 +49,6 @@ func run() error {
 	defer cancel()
 	updates := make(chan worktree.Update)
 	go git.Monitor(ctx, root, updates)
-	_, err = tea.NewProgram(ui.New(ctx, root, git, updates), tea.WithAltScreen()).Run()
+	_, err = tea.NewProgram(ui.New(ctx, root, git, updates), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 	return err
 }

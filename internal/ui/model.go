@@ -12,6 +12,7 @@ type result struct {
 	id        uint64
 	lines     []patchLine
 	widest    int
+	changes   []int
 	truncated bool
 }
 
@@ -28,6 +29,7 @@ type model struct {
 	rows                []row
 	cursor, top, scroll int
 	offset              int
+	active              int
 	width, height       int
 	showDiff            bool
 	request             uint64
@@ -82,6 +84,7 @@ func (m *model) load(previous row) tea.Cmd {
 		m.scroll = 0
 		m.offset = 0
 		m.patch = result{}
+		m.active = -1
 	}
 	if current.file.Path == "" {
 		return nil
@@ -102,7 +105,7 @@ func (m *model) load(previous row) tea.Cmd {
 		for _, line := range lines {
 			widest = max(widest, line.width+ansi.StringWidth(line.gutter))
 		}
-		return result{id: id, lines: lines, widest: widest, truncated: patch.Truncated}
+		return result{id: id, lines: lines, widest: widest, changes: changeStarts(lines), truncated: patch.Truncated}
 	}
 }
 
@@ -119,7 +122,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next = m.Init()
 	case result:
 		if event.id == m.request {
+			first := m.patch.id == 0
 			m.patch = event
+			if first {
+				m.jump(0)
+			} else {
+				m.active = min(m.active, len(event.changes)-1)
+			}
+		}
+	case tea.MouseMsg:
+		switch event.Button {
+		case tea.MouseButtonWheelUp:
+			m.move(-3)
+		case tea.MouseButtonWheelDown:
+			m.move(3)
 		}
 	case tea.KeyMsg:
 		key := event.String()
@@ -139,15 +155,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "esc":
 			m.showDiff = false
+		case "pgup":
+			m.move(-max(1, m.height-3))
+		case "pgdown":
+			m.move(max(1, m.height-3))
 		case "up", "down":
 			delta := 1
 			if key == "up" {
 				delta = -1
 			}
 			if m.showDiff {
-				m.scroll += delta
+				m.nextChange(delta)
 			} else {
-				m.cursor = max(0, min(len(m.rows)-1, m.cursor+delta))
+				m.move(delta)
 			}
 		case "left", "right":
 			if m.showDiff {
@@ -162,7 +182,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	load := m.load(opened)
-	m.offset = max(0, min(m.offset, m.patch.widest-m.width))
+	m.offset = max(0, min(m.offset, m.patch.widest+1-m.width))
 	visible := max(1, m.height-2)
 	m.scroll = max(0, min(m.scroll, len(m.patch.lines)-visible))
 	m.top = max(0, min(m.top, m.cursor, len(m.rows)-visible))

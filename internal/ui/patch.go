@@ -103,7 +103,9 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 			oldLine, _ = strconv.Atoi(match[1])
 			newLine, _ = strconv.Atoi(match[3])
 			inHunk = true
-			lines = append(lines, patchLine{kind: '@', body: hunkStyle.Render(line), width: ansi.StringWidth(line)})
+			if oldLine > 1 || newLine > 1 {
+				lines = append(lines, patchLine{kind: '@', body: hunkStyle.Render(line), width: ansi.StringWidth(line)})
+			}
 			continue
 		}
 		if !inHunk && (strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")) {
