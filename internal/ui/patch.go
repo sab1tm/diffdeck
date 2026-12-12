@@ -98,6 +98,7 @@ func renderCode(kind byte, text string, lines [][]chroma.Token, number int, chan
 func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 	var lines []patchLine
 	oldLine, newLine := 0, 0
+	oldMode := ""
 	inHunk := false
 	rawLines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	for i, raw := range rawLines {
@@ -122,8 +123,19 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 			}
 			continue
 		}
-		if !inHunk && (strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")) {
+		if !inHunk && (strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") ||
+			strings.HasPrefix(line, "new file mode ") || strings.HasPrefix(line, "deleted file mode ")) {
 			continue
+		}
+		if !inHunk {
+			if mode, ok := strings.CutPrefix(line, "old mode "); ok {
+				oldMode = mode
+				continue
+			}
+			if mode, ok := strings.CutPrefix(line, "new mode "); ok {
+				line = modeNote(oldMode, mode)
+			}
+			line = binaryNote(line)
 		}
 		if !inHunk || len(line) == 0 || !strings.ContainsRune("+- ", rune(line[0])) {
 			lines = append(lines, patchLine{body: editor.Render(line), width: ansi.StringWidth(line)})
@@ -152,6 +164,32 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 		})
 	}
 	return lines
+}
+
+// modeNote summarizes Git's "old mode" and "new mode" lines.
+func modeNote(old, new string) string {
+	note := "File mode " + old + " → " + new
+	switch {
+	case new == "100755":
+		note += " (executable)"
+	case old == "100755":
+		note += " (not executable)"
+	}
+	return note
+}
+
+// binaryNote replaces Git's "Binary files a and b differ" line with a short summary.
+func binaryNote(line string) string {
+	if !strings.HasPrefix(line, "Binary files ") || !strings.HasSuffix(line, " differ") {
+		return line
+	}
+	switch {
+	case strings.HasPrefix(line, "Binary files /dev/null and "):
+		return "Binary file added"
+	case strings.HasSuffix(line, " and /dev/null differ"):
+		return "Binary file deleted"
+	}
+	return "Binary file changed"
 }
 
 func (line patchLine) render(width, offset int) string {

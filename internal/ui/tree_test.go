@@ -16,6 +16,7 @@ func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
 	m := New(context.Background(), ".", nil, nil)
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
 		{Path: ".idea/project.xml", Kind: 'A'},
+		{Path: "src/main/java/._a.java", Kind: 'A'},
 		{Path: "src/main/java/a.java", Kind: 'M', Counts: worktree.Counts{Added: 2, Deleted: 1}},
 		{Path: "src/main/java/b.java", Kind: 'D'},
 	}}
@@ -27,7 +28,7 @@ func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
 	}
 	m.filter = false
 	m.rebuild(selected)
-	if m.selected().key() != selected.key() || m.rows[0].count != 3 {
+	if m.selected().key() != selected.key() || m.rows[0].count != 4 {
 		t.Fatal("selection lost on filter toggle")
 	}
 	m.toggle(true)
@@ -35,7 +36,7 @@ func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
 		t.Fatal("folder did not collapse")
 	}
 	m.toggle(false)
-	if len(m.rows) != 6 {
+	if len(m.rows) != 7 {
 		t.Fatal("folder did not expand")
 	}
 }

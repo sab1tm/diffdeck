@@ -53,3 +53,24 @@ func TestWordChangesWithUnequalLineCounts(t *testing.T) {
 		t.Fatal(edits)
 	}
 }
+
+func TestBinaryPatchSummary(t *testing.T) {
+	for text, want := range map[string]string{
+		"diff --git a/x.bin b/x.bin\nnew file mode 100755\nindex 0000000..1234567\nBinary files /dev/null and b/x.bin differ\n":     "Binary file added",
+		"diff --git a/x.bin b/x.bin\ndeleted file mode 100644\nindex 1234567..0000000\nBinary files a/x.bin and /dev/null differ\n": "Binary file deleted",
+		"diff --git a/x.bin b/x.bin\nindex 1234567..89abcde 100644\nBinary files a/x.bin and b/x.bin differ\n":                      "Binary file changed",
+	} {
+		lines := formatPatch(context.Background(), text, syntax{})
+		if len(lines) != 1 || ansi.Strip(lines[0].body) != want {
+			t.Fatalf("%q: %+v", want, lines)
+		}
+	}
+}
+
+func TestModeChangeSummary(t *testing.T) {
+	text := "diff --git a/A.java b/A.java\nold mode 100644\nnew mode 100755\n"
+	lines := formatPatch(context.Background(), text, syntax{})
+	if len(lines) != 1 || ansi.Strip(lines[0].body) != "File mode 100644 → 100755 (executable)" {
+		t.Fatalf("%+v", lines)
+	}
+}

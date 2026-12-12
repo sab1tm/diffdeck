@@ -50,7 +50,8 @@ func (m *model) hidden(name string) bool {
 		return false
 	}
 	for part := range strings.SplitSeq(name, "/") {
-		if m.exclude[part] {
+		// "._name" files are macOS AppleDouble metadata left by copying from a Mac.
+		if m.exclude[part] || strings.HasPrefix(part, "._") {
 			return true
 		}
 	}
