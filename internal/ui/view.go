@@ -43,6 +43,54 @@ func tail(text string, width int) string {
 	return text
 }
 
+func compactPath(value string, width int) string {
+	if width < 1 {
+		return ""
+	}
+	if ansi.StringWidth(value) <= width {
+		return value
+	}
+	parts := strings.Split(value, "/")
+	if len(parts) < 3 {
+		return ansi.Truncate(value, width, "…")
+	}
+	left := []string{parts[0]}
+	right := []string{parts[len(parts)-1]}
+	leftIndex, rightIndex := 1, len(parts)-2
+	for leftIndex <= rightIndex {
+		candidateLeft := append([]string(nil), left...)
+		candidateRight := append([]string(nil), right...)
+		if ansi.StringWidth(strings.Join(left, "/")) <= ansi.StringWidth(strings.Join(reverse(right), "/")) {
+			candidateLeft = append(candidateLeft, parts[leftIndex])
+			if ansi.StringWidth(strings.Join(candidateLeft, "/")+"/…/"+strings.Join(reverse(candidateRight), "/")) > width {
+				break
+			}
+			left = candidateLeft
+			leftIndex++
+		} else {
+			candidateRight = append(candidateRight, parts[rightIndex])
+			if ansi.StringWidth(strings.Join(candidateLeft, "/")+"/…/"+strings.Join(reverse(candidateRight), "/")) > width {
+				break
+			}
+			right = candidateRight
+			rightIndex--
+		}
+	}
+	result := strings.Join(left, "/") + "/…/" + strings.Join(reverse(right), "/")
+	if ansi.StringWidth(result) <= width {
+		return result
+	}
+	return ansi.Truncate(value, width, "…")
+}
+
+func reverse(values []string) []string {
+	result := make([]string, len(values))
+	for i := range values {
+		result[len(values)-1-i] = values[i]
+	}
+	return result
+}
+
 func (m *model) repositoryLine(item row, marker string, width int, style lipgloss.Style) string {
 	name, _ := filepath.Rel(m.root, item.repo.Root)
 	if name == "." {
@@ -228,7 +276,7 @@ func (m *model) treeLine(index, width int) string {
 	width -= indent
 	parent := m.rows[item.parent]
 	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/"))
-	return prefix + style.Render(fit(marker+tail(label, width-ansi.StringWidth(marker)), width))
+	return prefix + style.Render(fit(marker+compactPath(label, width-ansi.StringWidth(marker)), width))
 }
 
 func (m *model) View() string {

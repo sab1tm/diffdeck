@@ -100,6 +100,17 @@ func TestTreeHeaderShowsSelectedPath(t *testing.T) {
 	}
 }
 
+func TestCompactPathKeepsBothEnds(t *testing.T) {
+	full := "network-dev-common/src/main/java/kz/telecom/networkdev/common"
+	got := compactPath(full, 46)
+	if !strings.HasPrefix(got, "network-dev-common/") || !strings.HasSuffix(got, "/common") || !strings.Contains(got, "…") || ansi.StringWidth(got) > 46 {
+		t.Fatal(got)
+	}
+	if got := compactPath(full, 80); got != full {
+		t.Fatal(got)
+	}
+}
+
 func TestPinnedRepositoryAndActivity(t *testing.T) {
 	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 5})
