@@ -1,0 +1,44 @@
+# DiffDeck
+
+A terminal viewer for uncommitted Git changes across many repositories at once. Point it at a folder, and it finds every repository inside, shows the changed files as a tree and opens a syntax-highlighted diff against `HEAD`. The view refreshes by itself as you edit, commit or switch branches, so it works well in a narrow pane next to the terminal where you or a coding agent are working.
+
+DiffDeck is read-only: it never stages, commits or changes files.
+
+<p>
+  <img src="assets/tree.png" alt="Changed files grouped by repository" width="49%">
+  <img src="assets/diff.png" alt="Syntax-highlighted diff of a selected file" width="49%">
+</p>
+
+## Install
+
+macOS and Linux with Homebrew:
+
+```bash
+brew install --cask sab1tm/tap/diffdeck
+```
+
+Or download an archive from [Releases](https://github.com/sab1tm/diffdeck/releases) and put `diffdeck` on your `PATH`.
+
+Git must be installed and available on `PATH`.
+
+## Usage
+
+```bash
+diffdeck [path]   # defaults to the current folder
+```
+
+| Key | Tree | Diff |
+| --- | --- | --- |
+| ↑ / ↓ | Move selection | Previous / next change |
+| ← / → | Collapse / expand folder | Scroll horizontally |
+| PgUp / PgDn, wheel | Scroll | Scroll |
+| Enter, double click | Open diff / toggle folder | |
+| Esc | | Back to tree |
+| f | Show / hide filtered files | |
+| q, Ctrl+C | Quit | Quit |
+
+`.idea`, `node_modules` and `.DS_Store` are hidden by default. Add more names with `DIFFDECK_HIDE=dist,build`.
+
+## License
+
+[MIT](LICENSE)
