@@ -131,33 +131,54 @@ func TestTreeClickAndIndentation(t *testing.T) {
 	}
 	click := func(y int) {
 		m.Update(tea.MouseMsg{X: 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	}
+	release := func(y int) {
 		m.Update(tea.MouseMsg{X: 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
 	}
 	click(2)
-	if len(m.rows) != 4 || m.selected().dir != "src" {
-		t.Fatal(m.View())
+	release(2)
+	if len(m.rows) != 6 || m.selected().dir != "src" || m.collapsed[m.selected().key()] {
+		t.Fatal("single click changed folder", m.View())
 	}
 	click(2)
+	release(2)
+	if len(m.rows) != 4 || !m.collapsed[m.selected().key()] {
+		t.Fatal("double click did not collapse folder", m.View())
+	}
+	click(2)
+	release(2)
+	click(2)
+	release(2)
+	if len(m.rows) != 6 || m.collapsed[m.selected().key()] {
+		t.Fatal("double click did not expand folder", m.View())
+	}
 	click(4)
+	release(4)
 	if m.showDiff || m.selected().file.Path != "src/b.go" {
 		t.Fatal("single click must select the file")
 	}
 	click(3)
+	release(3)
 	if m.showDiff {
 		t.Fatal("clicks on different files opened the diff")
 	}
 	m.clickedAt = m.clickedAt.Add(-time.Second)
 	click(3)
+	release(3)
 	if m.showDiff {
 		t.Fatal("slow clicks opened the diff")
 	}
 	click(3)
+	release(3)
 	if !m.showDiff || m.selected().file.Path != "src/a.go" {
 		t.Fatal(m.View())
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
 	click(1)
+	release(1)
+	click(1)
+	release(1)
 	if len(m.rows) != 1 || m.selected().parent != -1 {
 		t.Fatal(m.View())
 	}

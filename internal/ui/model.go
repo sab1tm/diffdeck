@@ -234,15 +234,16 @@ func (m *model) mousePress(event tea.MouseMsg) {
 		}
 		m.cursor = index
 		item := m.selected()
-		if item.file.Path == "" {
-			m.activate()
-			return
-		}
 		const doubleClickInterval = 450 * time.Millisecond
 		now := time.Now()
 		key := item.key()
 		if previous == key && now.Sub(m.clickedAt) <= doubleClickInterval {
-			m.activate()
+			if item.file.Path == "" {
+				m.toggle(!m.collapsed[key])
+			} else {
+				m.showDiff = true
+			}
+			m.clickedFile = ""
 			return
 		}
 		m.clickedFile = key
