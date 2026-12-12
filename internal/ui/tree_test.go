@@ -69,7 +69,7 @@ func TestTreeLabelsAndLineCounts(t *testing.T) {
 	}}
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
-	for i, want := range []string{"⎇ project", "▱ src/", "example.go", "new.go"} {
+	for i, want := range []string{m.icons.repo + " project", m.icons.open + " src/", "example.go", "new.go"} {
 		line := ansi.Strip(m.treeLine(i, 48))
 		if !strings.Contains(line, want) || ansi.StringWidth(line) != 48 || strings.Contains(line, "M example.go") || strings.Contains(line, "A new.go") {
 			t.Fatal(line)

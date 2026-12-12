@@ -17,6 +17,7 @@ type result struct {
 }
 
 type model struct {
+	icons               treeIcons
 	ctx                 context.Context
 	root                string
 	git                 *worktree.Git
@@ -39,7 +40,8 @@ type model struct {
 
 func New(ctx context.Context, root string, git *worktree.Git, updates <-chan worktree.Update) tea.Model {
 	return &model{
-		ctx: ctx, root: root, git: git, updates: updates,
+		icons: terminalIcons(),
+		ctx:   ctx, root: root, git: git, updates: updates,
 		collapsed: make(map[string]bool),
 		filter:    true, exclude: filters(),
 		data: worktree.Update{Status: "Scanning…"},
