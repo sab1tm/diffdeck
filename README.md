@@ -46,6 +46,10 @@ diffdeck --version
 
 `.idea`, `node_modules` and `.DS_Store` are hidden by default. Add more names with `DIFFDECK_HIDE=dist,build`.
 
+## Rex
+
+In [Rex](https://www.superlogical.com/rex), the [rex-diffdeck](https://github.com/sab1tm/rex-diffdeck) plugin toggles a DiffDeck pane to the right of the current terminal, for the folder that terminal is in, and offers to install DiffDeck if it is missing.
+
 ## License
 
 [MIT](LICENSE)
