@@ -15,7 +15,7 @@ func fileIcon(name string) (string, lipgloss.Color) {
 	case ".gitignore", ".gitattributes", ".gitmodules":
 		return "\ue702", "#F47654"
 	case "go.mod", "go.sum":
-		return "\ue724", "#48CBE2"
+		return "\ue65e", "#63DDF7"
 	}
 	switch path.Ext(name) {
 	case ".java":
@@ -25,7 +25,7 @@ func fileIcon(name string) (string, lipgloss.Color) {
 	case ".gradle":
 		return "\ue7f2", "#54CDB9"
 	case ".go":
-		return "\ue724", "#48CBE2"
+		return "\ue65e", "#63DDF7"
 	case ".sql":
 		return "\ue706", "#7DBAF9"
 	case ".bpmn":
