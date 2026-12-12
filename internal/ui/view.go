@@ -55,7 +55,7 @@ func (m *model) groupLabel(item row, width int) string {
 	}
 	name = clean(filepath.ToSlash(name))
 	if item.repo.Err != nil {
-		return "! " + name
+		return "! " + name + "  " + clean(item.repo.Err.Error())
 	}
 	count := strconv.Itoa(item.count)
 	branch := clean(item.repo.Branch)
@@ -67,9 +67,7 @@ func (m *model) groupLabel(item row, width int) string {
 
 func (m *model) treeHeader(item row, width int) string {
 	header := "Changes"
-	if !m.focusDiff {
-		header = "› " + header
-	}
+
 	if item.repo == nil || item.repo.Err != nil {
 		return header
 	}
@@ -126,77 +124,51 @@ func (m *model) treeLine(index, width int) string {
 	return style.Render(fit(indent+marker+label, width))
 }
 
-func (m *model) diffWidth() int {
-	if m.full || m.width < 2 {
-		return m.width
-	}
-	return m.width - min(36, max(12, m.width/3), m.width/2) - 1
-}
-
 func (m *model) View() string {
 	if m.height < 1 || m.width < 1 {
 		return ""
 	}
-	left := max(0, m.width-m.diffWidth()-1)
 	current := m.selected()
-	title := "No changes"
-	if current.repo != nil {
-		title = clean(current.file.Path)
-		if title == "" {
-			title = clean(filepath.Base(current.repo.Root))
-			if current.dir != "" {
-				title = clean(current.dir)
-			}
+	header := m.treeHeader(current, m.width)
+	footer := "Enter diff  ←/→ folders  f filter  q quit"
+	if m.filter && m.hiddenCount > 0 {
+		footer = fmt.Sprintf("Enter diff  f show %d hidden  ←/→ folders  q quit", m.hiddenCount)
+	}
+	if current.file.Path == "" && current.repo != nil {
+		footer = "Enter toggle  f filter  q quit"
+	}
+	if m.showDiff {
+		header = tail(clean(current.file.Path), m.width)
+		footer = "Esc tree  ←/→ scroll  q quit"
+		if m.patch.truncated {
+			footer = "Esc tree  Diff truncated  q quit"
 		}
-	}
-	header := m.treeHeader(current, left)
-	if m.focusDiff && ansi.StringWidth(title)+2 <= m.diffWidth() {
-		title = "› " + title
-	}
-	var screen strings.Builder
-	for y := 0; y < m.height-1; y++ {
-		right := m.width
-		if left > 0 {
-			right -= left + 1
-			if y == 0 {
-				screen.WriteString(accent.Render(fit(header, left)))
-			} else {
-				screen.WriteString(m.treeLine(m.top+y-1, left))
-			}
-			screen.WriteString("│")
-		}
-		line := ""
-		index := m.scroll + y - 1
-		switch {
-		case y == 0:
-			line = accent.Render(tail(title, right))
-		case current.repo != nil && current.repo.Err != nil && y == 1:
-			line = clean(current.repo.Err.Error())
-		case index < len(m.patch.lines):
-			line = m.patch.lines[index].render(right, m.offset)
-		case current.file.Path != "" && len(m.patch.lines) == 0 && y == 1:
-			line = "Loading…"
-		}
-		screen.WriteString(fit(line, right))
-		screen.WriteByte('\n')
-	}
-	footer := "Tab focus  Enter expand  q quit"
-	if m.full {
-		footer = "Esc back  q quit"
-	}
-	if m.filter {
-		footer = fmt.Sprintf("f show all (%d hidden)  ", m.hiddenCount) + footer
-	} else {
-		footer = "f filter  " + footer
-	}
-	if m.focusDiff {
-		footer = "←/→ scroll  " + footer
 	}
 	if m.data.Status != "" {
-		footer = clean(m.data.Status)
+		footer = clean(m.data.Status) + "  " + footer
 	}
-	if m.patch.truncated {
-		footer = "Diff truncated  " + footer
+	var screen strings.Builder
+	if m.height > 1 {
+		screen.WriteString(accent.Render(fit(header, m.width)))
+		screen.WriteByte('\n')
+	}
+	for y := 0; y < m.height-2; y++ {
+		var line string
+		switch {
+		case !m.showDiff && len(m.rows) == 0 && y == 0:
+			line = "No changes"
+			if m.hiddenCount > 0 {
+				line = "All changes hidden · f show all"
+			}
+		case !m.showDiff:
+			line = m.treeLine(m.top+y, m.width)
+		case m.scroll+y < len(m.patch.lines):
+			line = m.patch.lines[m.scroll+y].render(m.width, m.offset)
+		case len(m.patch.lines) == 0 && y == 0:
+			line = "Loading…"
+		}
+		screen.WriteString(fit(line, m.width))
+		screen.WriteByte('\n')
 	}
 	screen.WriteString(fit(footer, m.width))
 	return screen.String()

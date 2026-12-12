@@ -2,6 +2,8 @@ package ui
 
 import (
 	"context"
+	tea "github.com/charmbracelet/bubbletea"
+	"strings"
 	"testing"
 
 	"diffdeck/internal/worktree"
@@ -32,5 +34,28 @@ func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
 	m.toggle(false)
 	if len(m.rows) != 6 {
 		t.Fatal("folder did not expand")
+	}
+}
+
+func TestTreeAndDiffNavigation(t *testing.T) {
+	m := New(context.Background(), ".", nil, nil).(*model)
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 6})
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{{Path: "one.go", Kind: 'A'}, {Path: "two.go", Kind: 'M'}}}
+	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown}); cmd != nil || m.request != 0 || strings.Contains(m.View(), "│") {
+		t.Fatal("tree loaded a patch")
+	}
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd == nil || !m.showDiff {
+		t.Fatal("missing diff request")
+	}
+	id := m.request
+	m.Update(result{id: id, lines: []patchLine{{body: "patch text"}}})
+	if view := m.View(); !strings.Contains(view, "patch text") || strings.Contains(view, "one.go") {
+		t.Fatal(view)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(result{id: id, lines: []patchLine{{body: "late patch"}}})
+	if m.showDiff || m.selected().file.Path != "two.go" || len(m.patch.lines) != 0 || !strings.Contains(m.View(), "one.go") {
+		t.Fatal(m.View())
 	}
 }

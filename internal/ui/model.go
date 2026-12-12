@@ -29,7 +29,7 @@ type model struct {
 	cursor, top, scroll int
 	offset              int
 	width, height       int
-	focusDiff, full     bool
+	showDiff            bool
 	request             uint64
 	cancel              context.CancelFunc
 	patch               result
@@ -62,8 +62,15 @@ func (m *model) selected() row {
 	return m.rows[m.cursor]
 }
 
+func (m *model) openFile() row {
+	if m.showDiff {
+		return m.selected()
+	}
+	return row{}
+}
+
 func (m *model) load(previous row) tea.Cmd {
-	current := m.selected()
+	current := m.openFile()
 	if previous.repo == current.repo && previous.file == current.file {
 		return nil
 	}
@@ -101,6 +108,7 @@ func (m *model) load(previous row) tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	previous := m.selected()
+	opened := m.openFile()
 	var next tea.Cmd
 	switch event := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -118,33 +126,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch key {
 		case "ctrl+c", "q":
 			return m, tea.Quit
-		case "tab":
-			if !m.full {
-				m.focusDiff = !m.focusDiff
-			}
 		case "f":
-			m.filter = !m.filter
-			m.rebuild(previous)
+			if !m.showDiff {
+				m.filter = !m.filter
+				m.rebuild(previous)
+			}
 		case "enter":
 			if previous.file.Path != "" {
-				m.full = true
-				m.focusDiff = true
+				m.showDiff = true
+			} else if previous.repo != nil {
+				m.toggle(!m.collapsed[previous.key()])
 			}
 		case "esc":
-			m.full = false
-			m.focusDiff = false
+			m.showDiff = false
 		case "up", "down":
 			delta := 1
 			if key == "up" {
 				delta = -1
 			}
-			if m.focusDiff {
+			if m.showDiff {
 				m.scroll += delta
 			} else {
 				m.cursor = max(0, min(len(m.rows)-1, m.cursor+delta))
 			}
 		case "left", "right":
-			if m.focusDiff {
+			if m.showDiff {
 				if key == "right" {
 					m.offset += 8
 				} else {
@@ -155,8 +161,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	load := m.load(previous)
-	m.offset = max(0, min(m.offset, m.patch.widest-m.diffWidth()))
+	load := m.load(opened)
+	m.offset = max(0, min(m.offset, m.patch.widest-m.width))
 	visible := max(1, m.height-2)
 	m.scroll = max(0, min(m.scroll, len(m.patch.lines)-visible))
 	m.top = max(0, min(m.top, m.cursor, len(m.rows)-visible))

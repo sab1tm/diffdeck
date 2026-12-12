@@ -115,8 +115,8 @@ func (m *model) rebuild(previous row) {
 	}
 	if len(m.rows) == 0 {
 		m.cursor = 0
-		m.focusDiff = false
-		m.full = false
+		m.showDiff = false
+
 		return
 	}
 	key := previous.key()
@@ -139,8 +139,8 @@ func (m *model) rebuild(previous row) {
 			return
 		}
 	}
-	m.full = false
-	m.focusDiff = false
+
+	m.showDiff = false
 }
 
 func (m *model) toggle(left bool) {
