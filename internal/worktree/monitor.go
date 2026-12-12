@@ -14,8 +14,9 @@ import (
 )
 
 type Update struct {
-	Repos  []*Snapshot
-	Status string
+	Repos   []*Snapshot
+	Touched map[string]bool
+	Status  string
 }
 
 type monitor struct {
@@ -29,6 +30,7 @@ type monitor struct {
 	dirty     map[string]bool
 	retry     map[string]bool
 	pending   map[string]bool
+	touched   map[string]bool
 }
 
 func (g *Git) Monitor(ctx context.Context, root string, updates chan<- Update) {
@@ -47,6 +49,7 @@ func (g *Git) Monitor(ctx context.Context, root string, updates chan<- Update) {
 		dirty:     map[string]bool{},
 		retry:     map[string]bool{},
 		pending:   map[string]bool{},
+		touched:   map[string]bool{},
 	}
 	m.scan(root)
 	m.publish(updates)
@@ -277,6 +280,9 @@ func (m *monitor) handle(event fsnotify.Event) bool {
 			m.pending[path] = true
 		}
 	}
+	if len(m.touched) < 8192 {
+		m.touched[path] = true
+	}
 	m.markOwner(path)
 	return true
 }
@@ -290,7 +296,8 @@ func (m *monitor) publish(updates chan<- Update) {
 	}
 	clear(m.pending)
 	roots := slices.Sorted(maps.Keys(m.repos))
-	var update Update
+	update := Update{Touched: m.touched}
+	m.touched = make(map[string]bool)
 	for _, root := range roots {
 		if m.ctx.Err() != nil {
 			return

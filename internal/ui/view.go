@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"diffdeck/internal/worktree"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -68,46 +69,88 @@ func (m *model) repositoryLine(item row, marker string, width int, style lipglos
 
 func (m *model) fileLine(item row, width int, style lipgloss.Style) string {
 	name := clean(path.Base(item.file.Path))
-	plus := "+" + strconv.Itoa(item.file.Added)
-	minus := "-" + strconv.Itoa(item.file.Deleted)
-	column := 4
-	if width < 32 {
-		column = 2
-	}
-	added := style.Foreground(green).Render(fmt.Sprintf(" %*s", column, plus))
-	removed := style.Foreground(red).Render(fmt.Sprintf(" %*s", column, minus))
-	stats := added + removed
-	if item.file.Unknown {
-		stats = style.Render(" ±?")
-	}
+	stats := lineCounts(item.file.Counts, style, width)
 	if width-ansi.StringWidth(stats) < 7 {
 		stats = ""
 	}
 	available := width - ansi.StringWidth(stats)
-	indent := strings.Repeat(" ", min(2*item.depth+2, max(0, available-12)))
+	indent := strings.Repeat(" ", min(item.depth+2, max(0, available-12)))
 	if m.icons.nerd && available-len(indent) >= 10 {
 		name = fileIcon(name) + " " + name
 	}
 	return style.Render(fit(indent+name, available)) + stats
 }
 
-func (m *model) treeHeader(item row, width int) string {
-	header := "Changes"
+func lineCounts(counts worktree.Counts, style lipgloss.Style, width int) string {
+	if counts.Unknown {
+		return style.Render(" ±?")
+	}
+	column := 4
+	if width < 32 {
+		column = 2
+	}
+	plus, minus := "", ""
+	if counts.Added > 0 {
+		plus = "+" + strconv.Itoa(counts.Added)
+	}
+	if counts.Deleted > 0 {
+		minus = "-" + strconv.Itoa(counts.Deleted)
+	}
+	if plus == "" && minus == "" {
+		return ""
+	}
+	return style.Foreground(green).Render(fmt.Sprintf(" %*s", column, plus)) + style.Foreground(red).Render(fmt.Sprintf(" %*s", column, minus))
+}
 
-	if item.repo == nil || item.repo.Err != nil {
-		return header
+func (m *model) treeHeader() string {
+	title := "Changes"
+	if m.files > 0 {
+		title += fmt.Sprintf(" · %d file", m.files)
+		if m.files != 1 {
+			title += "s"
+		}
 	}
-	for item.parent >= 0 {
-		item = m.rows[item.parent]
+	stats := lineCounts(m.totals, heading, m.width)
+	room := m.width - ansi.StringWidth(stats)
+	if room < 7 {
+		return heading.Render(fit(title, m.width))
 	}
-	stats := fmt.Sprintf("+%d -%d", item.totals.Added, item.totals.Deleted)
-	if item.totals.Unknown {
-		stats = "±?"
+	if room < ansi.StringWidth(title) {
+		title = "Changes"
 	}
-	if ansi.StringWidth(header+" "+stats) > width {
-		return stats
+	return heading.Render(fit(title, room)) + stats
+}
+
+func (m *model) emptyLine(y int) string {
+	title := "✓ Working tree clean"
+	detail := fmt.Sprintf("Watching %d repositories", len(m.data.Repos))
+	if len(m.data.Repos) == 1 {
+		detail = "Watching 1 repository"
 	}
-	return fit(header, width-ansi.StringWidth(stats)) + stats
+	if len(m.data.Repos) == 0 {
+		title = "No repositories found"
+		detail = "Watching for repositories"
+	}
+	if m.hiddenCount > 0 {
+		title = "No visible changes"
+		detail += fmt.Sprintf(" · %d hidden", m.hiddenCount)
+	}
+	if m.data.Status != "" {
+		title = clean(m.data.Status)
+		detail = ""
+	}
+	center := max(0, (m.height-4)/2)
+	text := ""
+	style := panel
+	switch y {
+	case center:
+		text = title
+		style = heading
+	case center + 1:
+		text = detail
+	}
+	pad := strings.Repeat(" ", max(0, (m.width-ansi.StringWidth(text))/2))
+	return style.Render(fit(pad+text, m.width))
 }
 
 func (m *model) treeLine(index, width int) string {
@@ -137,6 +180,12 @@ func (m *model) treeLine(index, width int) string {
 		}
 	}
 	if item.file.Path != "" {
+		if m.isRecent(item) {
+			style = style.Background(lipgloss.Color("#203C3E"))
+			if index == m.cursor {
+				style = style.Background(lipgloss.Color("#365673")).Bold(true)
+			}
+		}
 		return prefix + m.fileLine(item, width, style)
 	}
 	marker := "▾ "
@@ -149,9 +198,9 @@ func (m *model) treeLine(index, width int) string {
 		return prefix + m.repositoryLine(item, marker, width, style)
 	}
 	marker += folderIcon + " "
-	indent := strings.Repeat(" ", min(2*item.depth, max(0, width-10)))
+	indent := strings.Repeat(" ", min(item.depth, max(0, width-10)))
 	parent := m.rows[item.parent]
-	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/")) + "/"
+	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/"))
 	return prefix + style.Render(fit(indent+marker+tail(label, width-len(indent)-ansi.StringWidth(marker)), width))
 }
 
@@ -160,13 +209,19 @@ func (m *model) View() string {
 		return ""
 	}
 	current := m.selected()
-	header := m.treeHeader(current, m.width)
+	header := m.treeHeader()
 	footer := "Enter diff  ←/→ folders  f filter  q quit"
 	if m.filter && m.hiddenCount > 0 {
 		footer = fmt.Sprintf("Enter diff  f show %d hidden  ←/→ folders  q quit", m.hiddenCount)
 	}
 	if current.file.Path == "" && current.repo != nil {
 		footer = "Enter toggle  f filter  q quit"
+	}
+	if len(m.rows) == 0 {
+		footer = "q quit"
+		if m.hiddenCount > 0 {
+			footer = "f show hidden  q quit"
+		}
 	}
 	if m.showDiff {
 		header = tail(clean(current.file.Path), m.width)
@@ -183,25 +238,23 @@ func (m *model) View() string {
 		if m.patch.truncated {
 			footer = "Esc tree  Diff truncated  ↑/↓ change"
 		}
+		header = heading.Render(fit(header, m.width))
 	}
-	if m.data.Status != "" {
+	if m.data.Status != "" && len(m.rows) > 0 {
 		footer = clean(m.data.Status) + "  " + footer
 	}
 	var screen strings.Builder
 	if m.height > 1 {
-		screen.WriteString(heading.Render(fit(header, m.width)))
+		screen.WriteString(header)
 		screen.WriteByte('\n')
 	}
 	for y := 0; y < m.height-2; y++ {
 		var line string
 		switch {
-		case !m.showDiff && len(m.rows) == 0 && y == 0:
-			line = panel.Render(fit("No changes", m.width))
-			if m.hiddenCount > 0 {
-				line = panel.Render(fit("All changes hidden · f show all", m.width))
-			}
+		case !m.showDiff && len(m.rows) == 0:
+			line = m.emptyLine(y)
 		case !m.showDiff:
-			line = m.treeLine(m.top+y, m.width)
+			line = m.treeLine(m.treeIndex(y), m.width)
 		case m.scroll+y < len(m.patch.lines):
 			index := m.scroll + y
 			marker := " "

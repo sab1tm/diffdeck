@@ -26,7 +26,6 @@ type row struct {
 	dir           string
 	depth, parent int
 	count         int
-	totals        worktree.Counts
 }
 
 func (r row) key() string {
@@ -107,6 +106,8 @@ func (m *model) appendFolder(f *folder, item row) {
 func (m *model) rebuild(previous row) {
 	m.rows = nil
 	m.hiddenCount = 0
+	m.files = 0
+	m.totals = worktree.Counts{}
 	for _, repo := range m.data.Repos {
 		var root folder
 		item := row{repo: repo, parent: -1}
@@ -117,9 +118,10 @@ func (m *model) rebuild(previous row) {
 			}
 			root.insert(file)
 			item.count++
-			item.totals.Added += file.Added
-			item.totals.Deleted += file.Deleted
-			item.totals.Unknown = item.totals.Unknown || file.Unknown
+			m.files++
+			m.totals.Added += file.Added
+			m.totals.Deleted += file.Deleted
+			m.totals.Unknown = m.totals.Unknown || file.Unknown
 		}
 		if item.count > 0 || repo.Err != nil {
 			m.appendFolder(&root, item)
@@ -128,7 +130,6 @@ func (m *model) rebuild(previous row) {
 	if len(m.rows) == 0 {
 		m.cursor = 0
 		m.showDiff = false
-
 		return
 	}
 	key := previous.key()

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"time"
 
 	"diffdeck/internal/worktree"
 	tea "github.com/charmbracelet/bubbletea"
@@ -27,6 +28,9 @@ type model struct {
 	exclude             map[string]bool
 	filter              bool
 	hiddenCount         int
+	files               int
+	totals              worktree.Counts
+	recent              map[string]time.Time
 	rows                []row
 	cursor, top, scroll int
 	offset              int
@@ -43,6 +47,7 @@ func New(ctx context.Context, root string, git *worktree.Git, updates <-chan wor
 		icons: terminalIcons(),
 		ctx:   ctx, root: root, git: git, updates: updates,
 		collapsed: make(map[string]bool),
+		recent:    make(map[string]time.Time),
 		filter:    true, exclude: filters(),
 		data: worktree.Update{Status: "Scanning…"},
 	}
@@ -118,10 +123,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch event := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = event.Width, event.Height
+	case flashExpired:
+		for key, until := range m.recent {
+			if !until.After(time.Time(event)) {
+				delete(m.recent, key)
+			}
+		}
 	case worktree.Update:
+		next = tea.Batch(m.Init(), m.flash(event))
 		m.data = event
 		m.rebuild(previous)
-		next = m.Init()
 	case result:
 		if event.id == m.request {
 			first := m.patch.id == 0
@@ -189,5 +200,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.scroll = max(0, min(m.scroll, len(m.patch.lines)-visible))
 	m.top = max(0, min(m.top, m.cursor, len(m.rows)-visible))
 	m.top = max(m.top, m.cursor-visible+1)
+	if visible > 1 && m.top > 0 && m.top == m.cursor && m.rows[m.top].parent >= 0 {
+		m.top--
+	}
 	return m, tea.Batch(next, load)
 }

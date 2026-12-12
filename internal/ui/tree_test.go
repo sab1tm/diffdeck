@@ -4,8 +4,10 @@ import (
 	"context"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"diffdeck/internal/worktree"
 )
@@ -20,7 +22,7 @@ func TestTreeKeepsSelectionAcrossFilteringAndFolding(t *testing.T) {
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
 	selected := m.selected()
-	if len(m.rows) != 4 || m.rows[1].dir != "src/main/java" || selected.file.Path != "src/main/java/a.java" || m.rows[0].totals.Added != 2 || m.rows[0].count != 2 {
+	if len(m.rows) != 4 || m.rows[1].dir != "src/main/java" || selected.file.Path != "src/main/java/a.java" || m.totals.Added != 2 || m.rows[0].count != 2 {
 		t.Fatalf("%+v", m.rows)
 	}
 	m.filter = false
@@ -69,7 +71,7 @@ func TestTreeLabelsAndLineCounts(t *testing.T) {
 	}}
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
-	for i, want := range []string{m.icons.repo + " project", m.icons.open + " src/", "example.go", "new.go"} {
+	for i, want := range []string{m.icons.repo + " project", m.icons.open + " src", "example.go", "new.go"} {
 		line := ansi.Strip(m.treeLine(i, 48))
 		if !strings.Contains(line, want) || ansi.StringWidth(line) != 48 || strings.Contains(line, "M example.go") || strings.Contains(line, "A new.go") {
 			t.Fatal(line)
@@ -80,5 +82,39 @@ func TestTreeLabelsAndLineCounts(t *testing.T) {
 	}
 	if got := strings.Fields(ansi.Strip(m.treeLine(2, 32))); strings.Join(got[len(got)-2:], " ") != "+123 -12" {
 		t.Fatal(got)
+	}
+}
+
+func TestPinnedRepositoryAndActivity(t *testing.T) {
+	m := New(context.Background(), ".", nil, nil).(*model)
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 5})
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
+		{Path: "src/a", Counts: worktree.Counts{Added: 5}},
+		{Path: "src/b"}, {Path: "src/c"},
+	}}
+	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}, Touched: map[string]bool{filepath.Join("project", "src", "c"): true}})
+	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "project") || !strings.Contains(view, "3 files") || strings.Contains(view, "-0") || strings.Contains(view, "src/") || !m.isRecent(m.selected()) {
+		t.Fatal(view)
+	}
+	m.Update(flashExpired(time.Now().Add(2 * time.Second)))
+	if m.isRecent(m.selected()) {
+		t.Fatal("stale highlight")
+	}
+}
+
+func TestEmptyTreeDistinguishesFilteredChanges(t *testing.T) {
+	m := New(context.Background(), ".", nil, nil).(*model)
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 10})
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}}
+	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
+	if !strings.Contains(m.View(), "Working tree clean") {
+		t.Fatal(m.View())
+	}
+	repo.Changes = []worktree.Change{{Path: ".idea/test"}}
+	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
+	if !strings.Contains(m.View(), "1 hidden") || strings.Contains(m.View(), "Working tree clean") {
+		t.Fatal(m.View())
 	}
 }
