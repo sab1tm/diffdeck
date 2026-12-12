@@ -47,7 +47,7 @@ func (m *model) repositoryLine(item row, marker string, width int, style lipglos
 	if name == "." {
 		name = filepath.Base(m.root)
 	}
-	title := marker + "◆ " + clean(filepath.ToSlash(name))
+	title := marker + "⎇ " + clean(filepath.ToSlash(name))
 	if item.repo.Err != nil {
 		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
 	}
@@ -62,7 +62,7 @@ func (m *model) repositoryLine(item row, marker string, width int, style lipglos
 		return style.Render(fit(title, room) + count)
 	}
 	titleWidth := room - min(branchWidth, ansi.StringWidth(branch)+4)
-	branchLabel := fit("  ⎇ "+branch, room-titleWidth)
+	branchLabel := "  [" + ansi.Truncate(branch, room-titleWidth-4, "…") + "]"
 	return style.Render(fit(title, titleWidth)) + style.Bold(false).Foreground(branchColor).Render(branchLabel) + style.Render(count)
 }
 
@@ -137,13 +137,15 @@ func (m *model) treeLine(index, width int) string {
 		return prefix + fileLine(item, width, style)
 	}
 	marker := "▾ "
+	folderIcon := "▱ "
 	if m.collapsed[item.key()] {
 		marker = "▸ "
+		folderIcon = "▰ "
 	}
 	if item.dir == "" {
 		return prefix + m.repositoryLine(item, marker, width, style)
 	}
-	marker += "📁 "
+	marker += folderIcon
 	indent := strings.Repeat(" ", min(2*item.depth, max(0, width-10)))
 	parent := m.rows[item.parent]
 	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/")) + "/"
