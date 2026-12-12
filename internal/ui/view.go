@@ -66,7 +66,7 @@ func (m *model) repositoryLine(item row, marker string, width int, style lipglos
 	return style.Render(fit(title, titleWidth)) + style.Bold(false).Foreground(branchColor).Render(branchLabel) + style.Render(count)
 }
 
-func fileLine(item row, width int, style lipgloss.Style) string {
+func (m *model) fileLine(item row, width int, style lipgloss.Style) string {
 	name := clean(path.Base(item.file.Path))
 	plus := "+" + strconv.Itoa(item.file.Added)
 	minus := "-" + strconv.Itoa(item.file.Deleted)
@@ -85,6 +85,9 @@ func fileLine(item row, width int, style lipgloss.Style) string {
 	}
 	available := width - ansi.StringWidth(stats)
 	indent := strings.Repeat(" ", min(2*item.depth+2, max(0, available-12)))
+	if m.icons.nerd && available-len(indent) >= 10 {
+		name = fileIcon(name) + " " + name
+	}
 	return style.Render(fit(indent+name, available)) + stats
 }
 
@@ -134,7 +137,7 @@ func (m *model) treeLine(index, width int) string {
 		}
 	}
 	if item.file.Path != "" {
-		return prefix + fileLine(item, width, style)
+		return prefix + m.fileLine(item, width, style)
 	}
 	marker := "▾ "
 	folderIcon := m.icons.open
