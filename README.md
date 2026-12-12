@@ -17,7 +17,13 @@ macOS and Linux with Homebrew:
 brew install --cask sab1tm/tap/diffdeck
 ```
 
-Or download an archive from [Releases](https://github.com/sab1tm/diffdeck/releases) and put `diffdeck` on your `PATH`.
+Linux (Debian, Ubuntu and others) or macOS without Homebrew:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sab1tm/diffdeck/main/install.sh | sh
+```
+
+The script installs the latest release to `/usr/local/bin`; run it again to update. Archives are also available on the [Releases](https://github.com/sab1tm/diffdeck/releases) page.
 
 Git must be installed and available on `PATH`.
 
