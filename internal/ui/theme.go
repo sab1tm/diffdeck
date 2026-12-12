@@ -13,21 +13,21 @@ const (
 )
 
 var (
-	editor      = lipgloss.NewStyle().Background(lipgloss.Color("#1E1F22")).Foreground(lipgloss.Color("#BCBEC4"))
-	panel       = editor.Background(lipgloss.Color("#2B2D30"))
+	editor      = lipgloss.NewStyle().Background(lipgloss.Color("#0E1117")).Foreground(lipgloss.Color("#BCBEC4"))
+	panel       = editor
 	heading     = panel.Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
-	repository  = editor.Background(lipgloss.Color("#33363B")).Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
+	repository  = editor.Background(lipgloss.Color("#191F29")).Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
 	folderStyle = panel.Foreground(lipgloss.Color("#B9BEC8")).Bold(true)
-	selection   = lipgloss.Color("#41454A")
-	hunkStyle   = editor.Background(lipgloss.Color("#292F38")).Foreground(lipgloss.Color("#93AFD4"))
+	selection   = lipgloss.Color("#293649")
+	hunkStyle   = editor.Background(lipgloss.Color("#172231")).Foreground(lipgloss.Color("#93AFD4"))
 )
 
 func background(kind byte) lipgloss.Style {
 	switch kind {
 	case '+':
-		return editor.Background(lipgloss.Color("#264436"))
+		return editor.Background(lipgloss.Color("#152D24"))
 	case '-':
-		return editor.Background(lipgloss.Color("#443033"))
+		return editor.Background(lipgloss.Color("#321E25"))
 	case '@':
 		return hunkStyle
 	}
