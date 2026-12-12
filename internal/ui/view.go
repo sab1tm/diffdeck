@@ -104,7 +104,11 @@ func (m *model) treeLine(index, width int) string {
 			label += " " + clean(item.repo.Branch)
 		}
 	} else {
-		label = fmt.Sprintf(" %c %s", item.file.Kind, ansi.TruncateLeft(clean(item.file.Path), max(0, ansi.StringWidth(clean(item.file.Path))-max(1, width-4)), "…"))
+		path := clean(item.file.Path)
+		if excess := ansi.StringWidth(path) - (width - 3); excess > 0 {
+			path = ansi.TruncateLeft(path, excess+1, "…")
+		}
+		label = fmt.Sprintf(" %c %s", item.file.Kind, path)
 	}
 	label = fit(label, width)
 	if index == m.cursor {

@@ -85,7 +85,7 @@ func (g *Git) Monitor(ctx context.Context, root string, updates chan<- Update) {
 				continue
 			}
 			for path := range maps.Clone(m.retry) {
-				if repo, ok := m.repos[path]; ok && repo.Err == nil && m.dirs[path] {
+				if repo, ok := m.repos[path]; ok && repo.Err == nil && m.watch(path) {
 					m.metadata(repo)
 					m.dirty[path] = true
 				} else {
@@ -109,7 +109,11 @@ func (m *monitor) watch(path string) bool {
 }
 
 func (m *monitor) metadata(repo Repository) {
-	delete(m.retry, repo.Root)
+	if m.watch(repo.Root) {
+		delete(m.retry, repo.Root)
+	} else {
+		m.retry[repo.Root] = true
+	}
 	for _, dir := range []string{repo.GitDir, repo.CommonDir} {
 		if !m.watch(dir) {
 			m.retry[repo.Root] = true
@@ -227,14 +231,22 @@ func (m *monitor) handle(event fsnotify.Event) bool {
 		}
 		metadata = true
 		heads := filepath.Join(repo.CommonDir, "refs", "heads")
-		if Contains(heads, path) && !strings.HasSuffix(name, ".lock") {
+		branchChanged := Contains(heads, path) && !strings.HasSuffix(name, ".lock")
+		headChanged := parent == repo.GitDir && name == "HEAD"
+		packed := parent == repo.CommonDir && name == "packed-refs"
+		if branchChanged || headChanged || packed {
+			if repo.GitDir != filepath.Join(root, ".git") {
+				m.markOwner(filepath.Dir(root))
+			}
+		}
+		if branchChanged {
 			if event.Has(fsnotify.Create) {
 				if info, err := os.Lstat(path); err == nil && info.IsDir() {
 					m.metadata(repo)
 				}
 			}
 			m.dirty[root] = true
-		} else if parent == repo.GitDir && (name == "HEAD" || name == "index") || parent == repo.CommonDir && name == "packed-refs" || path == filepath.Join(repo.CommonDir, "info", "exclude") {
+		} else if headChanged || packed || parent == repo.GitDir && name == "index" || path == filepath.Join(repo.CommonDir, "info", "exclude") {
 			m.dirty[root] = true
 		}
 	}

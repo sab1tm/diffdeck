@@ -70,7 +70,7 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 		return snapshot
 	}
 	changes := parseChanges(tracked)
-	var recreated []string
+	recreated := make(map[string]bool)
 	for path, change := range changes {
 		if nestedPath(repo.Root, path, roots, true) {
 			delete(changes, path)
@@ -78,7 +78,7 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 		}
 		if change.Kind == 'D' {
 			if _, err := os.Lstat(filepath.Join(repo.Root, filepath.FromSlash(path))); err == nil {
-				recreated = append(recreated, path)
+				recreated[path] = true
 			}
 		}
 	}
@@ -95,7 +95,7 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 			return snapshot
 		}
 		actual := parseChanges(string(out))
-		for _, path := range recreated {
+		for path := range recreated {
 			if change, ok := actual[path]; ok {
 				change.headIndex = true
 				changes[path] = change
@@ -103,10 +103,9 @@ func (g *Git) Snapshot(ctx context.Context, repo Repository, roots []string) Sna
 				delete(changes, path)
 			}
 		}
-		slices.Sort(recreated)
 	}
 	for _, path := range strings.Split(untracked, "\x00") {
-		if path == "" || strings.HasSuffix(path, "/") || nestedPath(repo.Root, path, roots, false) || slices.Contains(recreated, path) {
+		if path == "" || strings.HasSuffix(path, "/") || nestedPath(repo.Root, path, roots, false) || recreated[path] {
 			continue
 		}
 		changes[path] = Change{Path: path, Kind: 'A', Untracked: true}
@@ -153,7 +152,10 @@ func nestedPath(root, path string, roots []string, allowRoot bool) bool {
 }
 
 func (g *Git) Diff(ctx context.Context, snapshot Snapshot, change Change) (Patch, error) {
-	args := append(slices.Clone(diffOptions), "--no-indent-heuristic", "--src-prefix=a/", "--dst-prefix=b/", "--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ", "-U3")
+	args := append(slices.Clone(diffOptions),
+		"--src-prefix=a/", "--dst-prefix=b/", "-U3",
+		"--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ",
+	)
 	index := ""
 	if change.headIndex {
 		var cleanup func()

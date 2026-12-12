@@ -66,3 +66,51 @@ func TestSnapshotUsesWorkingCopy(t *testing.T) {
 		t.Fatalf("unborn snapshot: %+v", snapshot)
 	}
 }
+
+func TestNewFilesAndPatchLimit(t *testing.T) {
+	git, err := NewGit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := exec.Command(git.path, "init", "-q", root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"data.bin":   "\x00binary",
+		"long file":  strings.Repeat("text\n", MaxPatchBytes/4),
+		"ignored":    "skip",
+		".gitignore": "ignored\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	snapshot := git.Snapshot(ctx, git.Resolve(ctx, root), nil)
+	if snapshot.Err != nil || len(snapshot.Changes) != 3 {
+		t.Fatalf("%+v", snapshot)
+	}
+	for _, file := range snapshot.Changes {
+		patch, err := git.Diff(ctx, snapshot, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch file.Path {
+		case "data.bin":
+			if !strings.Contains(patch.Text, "Binary files") {
+				t.Fatal(patch.Text)
+			}
+		case "long file":
+			if !patch.Truncated || len(patch.Text) != MaxPatchBytes {
+				t.Fatal("missing truncation")
+			}
+		case ".gitignore":
+			if !strings.Contains(patch.Text, "+ignored") {
+				t.Fatal(patch.Text)
+			}
+		default:
+			t.Fatalf("unexpected path: %s", file.Path)
+		}
+	}
+}
