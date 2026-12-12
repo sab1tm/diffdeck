@@ -9,17 +9,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
-var (
-	added     = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	removed   = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	accent    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
-	highlight = lipgloss.NewStyle().Reverse(true)
-	hunk      = regexp.MustCompile(`^@@ -([0-9]+)(,[0-9]+)? [+]([0-9]+)(,[0-9]+)? @@`)
-)
+var hunk = regexp.MustCompile(`^@@ -([0-9]+)(,[0-9]+)? [+]([0-9]+)(,[0-9]+)? @@`)
 
 func clean(text string) string {
 	return strings.Map(func(r rune) rune {
@@ -86,7 +79,7 @@ func (m *model) treeHeader(item row, width int) string {
 
 func (m *model) treeLine(index, width int) string {
 	if index >= len(m.rows) {
-		return fit("", width)
+		return editor.Render(fit("", width))
 	}
 	item := m.rows[index]
 	indent := strings.Repeat(" ", min(item.depth, max(0, width-9)))
@@ -94,7 +87,7 @@ func (m *model) treeLine(index, width int) string {
 	if m.collapsed[item.key()] {
 		marker = "▸ "
 	}
-	style := accent
+	style := repository
 	available := width - len(indent) - 2
 	var label string
 	switch {
@@ -103,23 +96,26 @@ func (m *model) treeLine(index, width int) string {
 		label = tail(clean(path.Base(item.file.Path)), available)
 		switch item.file.Kind {
 		case 'A':
-			style = added
+			style = editor.Foreground(green)
 		case 'D':
-			style = removed
+			style = editor.Foreground(red)
 		default:
-			style = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+			style = editor.Foreground(blue)
 		}
 	case item.dir != "":
+		style = folderStyle
 		parent := m.rows[item.parent]
 		label = tail(clean(strings.TrimPrefix(item.dir, parent.dir+"/")), available)
 	default:
 		label = m.groupLabel(item, available)
 	}
 	if index == m.cursor {
-		return highlight.Render(fit(indent+marker+label, width))
-	}
-	if item.file.Path != "" {
-		return fit(indent+style.Render(marker)+label, width)
+		text := fit(indent+marker+label, width)
+		selected := highlight.Render(text)
+		if selected == text {
+			return fit("› "+text, width)
+		}
+		return selected
 	}
 	return style.Render(fit(indent+marker+label, width))
 }
@@ -149,27 +145,29 @@ func (m *model) View() string {
 	}
 	var screen strings.Builder
 	if m.height > 1 {
-		screen.WriteString(accent.Render(fit(header, m.width)))
+		screen.WriteString(heading.Render(fit(header, m.width)))
 		screen.WriteByte('\n')
 	}
 	for y := 0; y < m.height-2; y++ {
 		var line string
 		switch {
 		case !m.showDiff && len(m.rows) == 0 && y == 0:
-			line = "No changes"
+			line = editor.Render(fit("No changes", m.width))
 			if m.hiddenCount > 0 {
-				line = "All changes hidden · f show all"
+				line = editor.Render(fit("All changes hidden · f show all", m.width))
 			}
 		case !m.showDiff:
 			line = m.treeLine(m.top+y, m.width)
 		case m.scroll+y < len(m.patch.lines):
 			line = m.patch.lines[m.scroll+y].render(m.width, m.offset)
 		case len(m.patch.lines) == 0 && y == 0:
-			line = "Loading…"
+			line = editor.Render(fit("Loading…", m.width))
+		default:
+			line = editor.Render(fit("", m.width))
 		}
 		screen.WriteString(fit(line, m.width))
 		screen.WriteByte('\n')
 	}
-	screen.WriteString(fit(footer, m.width))
+	screen.WriteString(panel.Render(fit(footer, m.width)))
 	return screen.String()
 }

@@ -62,35 +62,6 @@ func (m *model) syntax(ctx context.Context, item row, patch worktree.Patch) synt
 	return syntax{tokenize(ctx, lexer, before), tokenize(ctx, lexer, after)}
 }
 
-func background(kind byte) lipgloss.Style {
-	style := lipgloss.NewStyle()
-	switch kind {
-	case '+':
-		return style.Background(lipgloss.AdaptiveColor{Light: "#dcfce7", Dark: "#143527"})
-	case '-':
-		return style.Background(lipgloss.AdaptiveColor{Light: "#ffe4e6", Dark: "#42232b"})
-	}
-	return style
-}
-
-func tokenStyle(base lipgloss.Style, t chroma.TokenType) lipgloss.Style {
-	switch {
-	case t.InCategory(chroma.Keyword):
-		return base.Foreground(lipgloss.AdaptiveColor{Light: "#7c3aed", Dark: "#c4a7ff"})
-	case t.InCategory(chroma.Comment):
-		return base.Italic(true).Foreground(lipgloss.AdaptiveColor{Light: "#526271", Dark: "#97aab8"})
-	case t.InSubCategory(chroma.LiteralString):
-		return base.Foreground(lipgloss.AdaptiveColor{Light: "#916000", Dark: "#f5ce89"})
-	case t.InSubCategory(chroma.LiteralNumber):
-		return base.Foreground(lipgloss.AdaptiveColor{Light: "#a43c00", Dark: "#ffab80"})
-	case t == chroma.NameClass || t == chroma.NameBuiltin || t == chroma.NameDecorator:
-		return base.Foreground(lipgloss.AdaptiveColor{Light: "#006e76", Dark: "#71d7d3"})
-	case t == chroma.NameFunction:
-		return base.Foreground(lipgloss.AdaptiveColor{Light: "#215ab3", Dark: "#85baff"})
-	}
-	return base
-}
-
 func renderCode(base lipgloss.Style, text string, lines [][]chroma.Token, number int) string {
 	if number <= 0 || number > len(lines) {
 		return base.Render(text)
@@ -98,6 +69,14 @@ func renderCode(base lipgloss.Style, text string, lines [][]chroma.Token, number
 	var rendered, plain strings.Builder
 	for _, token := range lines[number-1] {
 		part := clean(strings.TrimRight(token.Value, "\r\n"))
+		if part == "" {
+			continue
+		}
+		if token.Type == chroma.Name && part[0] >= '0' && part[0] <= '9' {
+			if _, err := strconv.ParseFloat(part, 64); err == nil {
+				token.Type = chroma.LiteralNumber
+			}
+		}
 		plain.WriteString(part)
 		rendered.WriteString(tokenStyle(base, token.Type).Render(part))
 	}
@@ -124,27 +103,27 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 			oldLine, _ = strconv.Atoi(match[1])
 			newLine, _ = strconv.Atoi(match[3])
 			inHunk = true
-			lines = append(lines, patchLine{body: accent.Render(line), width: ansi.StringWidth(line)})
+			lines = append(lines, patchLine{kind: '@', body: hunkStyle.Render(line), width: ansi.StringWidth(line)})
 			continue
 		}
 		if !inHunk && (strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")) {
 			continue
 		}
 		if !inHunk || len(line) == 0 || !strings.ContainsRune("+- ", rune(line[0])) {
-			lines = append(lines, patchLine{body: line, width: ansi.StringWidth(line)})
+			lines = append(lines, patchLine{body: editor.Render(line), width: ansi.StringWidth(line)})
 			continue
 		}
 		kind := line[0]
 		base := background(kind)
-		gutter := base
+		gutter := base.Foreground(lipgloss.Color("#92969B"))
 		number, tokens := newLine, source.after
 		switch kind {
 		case '-':
-			gutter = base.Foreground(lipgloss.Color("1")).Bold(true)
+			gutter = base.Foreground(red).Bold(true)
 			number, tokens = oldLine, source.before
 			oldLine++
 		case '+':
-			gutter = base.Foreground(lipgloss.Color("2")).Bold(true)
+			gutter = base.Foreground(green).Bold(true)
 			newLine++
 		default:
 			oldLine++
