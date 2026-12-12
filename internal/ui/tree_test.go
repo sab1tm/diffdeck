@@ -138,6 +138,19 @@ func TestTreeClickAndIndentation(t *testing.T) {
 		t.Fatal(m.View())
 	}
 	click(2)
+	click(4)
+	if m.showDiff || m.selected().file.Path != "src/b.go" {
+		t.Fatal("single click must select the file")
+	}
+	click(3)
+	if m.showDiff {
+		t.Fatal("clicks on different files opened the diff")
+	}
+	m.clickedAt = m.clickedAt.Add(-time.Second)
+	click(3)
+	if m.showDiff {
+		t.Fatal("slow clicks opened the diff")
+	}
 	click(3)
 	if !m.showDiff || m.selected().file.Path != "src/a.go" {
 		t.Fatal(m.View())

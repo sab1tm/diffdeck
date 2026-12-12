@@ -21,6 +21,8 @@ type model struct {
 	ready               bool
 	restore             *sessionState
 	lastDiff            diffPosition
+	clickedFile         string
+	clickedAt           time.Time
 	icons               treeIcons
 	ctx                 context.Context
 	root                string
@@ -154,21 +156,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case tea.MouseMsg:
-		switch event.Button {
-		case tea.MouseButtonLeft:
-			if event.Action == tea.MouseActionPress && !m.showDiff && event.Y > 0 && event.Y < m.height-1 && event.X >= 0 && event.X < m.width {
-				index := m.treeIndex(event.Y - 1)
-				if index < len(m.rows) {
-					m.cursor = index
-					m.activate()
-				}
-			}
-		case tea.MouseButtonWheelUp:
-			m.move(-3)
-		case tea.MouseButtonWheelDown:
-			m.move(3)
+		if event.Action == tea.MouseActionPress {
+			m.mousePress(event)
 		}
 	case tea.KeyMsg:
+		m.clickedFile = ""
 		key := event.String()
 		switch key {
 		case "ctrl+c", "q":
@@ -222,4 +214,38 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.top--
 	}
 	return m, tea.Batch(next, load)
+}
+
+func (m *model) mousePress(event tea.MouseMsg) {
+	previous := m.clickedFile
+	m.clickedFile = ""
+	switch event.Button {
+	case tea.MouseButtonWheelUp:
+		m.move(-3)
+	case tea.MouseButtonWheelDown:
+		m.move(3)
+	case tea.MouseButtonLeft:
+		if m.showDiff || event.Y <= 0 || event.Y >= m.height-1 || event.X < 0 || event.X >= m.width {
+			return
+		}
+		index := m.treeIndex(event.Y - 1)
+		if index >= len(m.rows) {
+			return
+		}
+		m.cursor = index
+		item := m.selected()
+		if item.file.Path == "" {
+			m.activate()
+			return
+		}
+		const doubleClickInterval = 450 * time.Millisecond
+		now := time.Now()
+		key := item.key()
+		if previous == key && now.Sub(m.clickedAt) <= doubleClickInterval {
+			m.activate()
+			return
+		}
+		m.clickedFile = key
+		m.clickedAt = now
+	}
 }
