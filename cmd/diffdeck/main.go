@@ -12,6 +12,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+// version is set at release time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "diffdeck:", err)
@@ -26,6 +29,10 @@ func run() error {
 	}
 	if len(os.Args) == 2 {
 		path = os.Args[1]
+	}
+	if path == "--version" || path == "-v" {
+		fmt.Println("diffdeck", version)
+		return nil
 	}
 	root, err := filepath.Abs(path)
 	if err != nil {

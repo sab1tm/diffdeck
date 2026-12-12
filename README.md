@@ -25,6 +25,7 @@ Git must be installed and available on `PATH`.
 
 ```bash
 diffdeck [path]   # defaults to the current folder
+diffdeck --version
 ```
 
 | Key | Tree | Diff |
