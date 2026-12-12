@@ -118,3 +118,34 @@ func TestEmptyTreeDistinguishesFilteredChanges(t *testing.T) {
 		t.Fatal(m.View())
 	}
 }
+
+func TestTreeClickAndGuides(t *testing.T) {
+	m := New(context.Background(), ".", nil, nil).(*model)
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 6})
+	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
+		{Path: "src/a.go"}, {Path: "src/b.go"}, {Path: "test/a.go"},
+	}}
+	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
+	if m.guides(m.rows[2], 10) != "│├" || m.guides(m.rows[3], 10) != "│└" {
+		t.Fatal(m.View())
+	}
+	click := func(y int) {
+		m.Update(tea.MouseMsg{X: 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.Update(tea.MouseMsg{X: 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	}
+	click(2)
+	if len(m.rows) != 4 || m.selected().dir != "src" {
+		t.Fatal(m.View())
+	}
+	click(2)
+	click(3)
+	if !m.showDiff || m.selected().file.Path != "src/a.go" {
+		t.Fatal(m.View())
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	click(1)
+	if len(m.rows) != 1 || m.selected().parent != -1 {
+		t.Fatal(m.View())
+	}
+}

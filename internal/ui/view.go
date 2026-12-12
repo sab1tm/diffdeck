@@ -74,11 +74,18 @@ func (m *model) fileLine(item row, width int, style lipgloss.Style) string {
 		stats = ""
 	}
 	available := width - ansi.StringWidth(stats)
-	indent := strings.Repeat(" ", min(item.depth+2, max(0, available-12)))
-	if m.icons.nerd && available-len(indent) >= 10 {
-		name = fileIcon(name) + " " + name
+	guides := m.guides(item, available-12)
+	prefix := style.Foreground(guideColor).Render(guides)
+	available -= ansi.StringWidth(guides)
+	if m.icons.nerd && available >= 10 {
+		glyph, color := fileIcon(name)
+		prefix += style.Foreground(color).Render("  " + glyph + " ")
+		available -= 4
+	} else if available >= 4 {
+		prefix += style.Render("  ")
+		available -= 2
 	}
-	return style.Render(fit(indent+name, available)) + stats
+	return prefix + style.Render(fit(name, available)) + stats
 }
 
 func lineCounts(counts worktree.Counts, style lipgloss.Style, width int) string {
@@ -198,10 +205,12 @@ func (m *model) treeLine(index, width int) string {
 		return prefix + m.repositoryLine(item, marker, width, style)
 	}
 	marker += folderIcon + " "
-	indent := strings.Repeat(" ", min(item.depth, max(0, width-10)))
+	guides := m.guides(item, width-10)
+	prefix += style.Foreground(guideColor).Render(guides)
+	width -= ansi.StringWidth(guides)
 	parent := m.rows[item.parent]
 	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/"))
-	return prefix + style.Render(fit(indent+marker+tail(label, width-len(indent)-ansi.StringWidth(marker)), width))
+	return prefix + style.Render(fit(marker+tail(label, width-ansi.StringWidth(marker)), width))
 }
 
 func (m *model) View() string {

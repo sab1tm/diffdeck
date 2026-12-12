@@ -145,6 +145,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseMsg:
 		switch event.Button {
+		case tea.MouseButtonLeft:
+			if event.Action == tea.MouseActionPress && !m.showDiff && event.Y > 0 && event.Y < m.height-1 && event.X >= 0 && event.X < m.width {
+				index := m.treeIndex(event.Y - 1)
+				if index < len(m.rows) {
+					m.cursor = index
+					m.activate()
+				}
+			}
 		case tea.MouseButtonWheelUp:
 			m.move(-3)
 		case tea.MouseButtonWheelDown:
@@ -161,11 +169,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.rebuild(previous)
 			}
 		case "enter":
-			if previous.file.Path != "" {
-				m.showDiff = true
-			} else if previous.repo != nil {
-				m.toggle(!m.collapsed[previous.key()])
-			}
+			m.activate()
 		case "esc":
 			m.showDiff = false
 		case "pgup":
