@@ -25,7 +25,6 @@ type row struct {
 	file          worktree.Change
 	dir           string
 	depth, parent int
-	last          bool
 	count         int
 }
 
@@ -95,12 +94,10 @@ func (m *model) appendFolder(f *folder, item row) {
 		return
 	}
 	child := row{repo: item.repo, depth: item.depth + 1, parent: index}
-	for i, sub := range f.children {
-		child.last = i == len(f.children)-1 && len(f.files) == 0
+	for _, sub := range f.children {
 		m.appendFolder(sub, child)
 	}
-	for i, file := range f.files {
-		child.last = i == len(f.files)-1
+	for _, file := range f.files {
 		child.file = file
 		m.rows = append(m.rows, child)
 	}
@@ -176,28 +173,6 @@ func (m *model) toggle(left bool) {
 		delete(m.collapsed, current.key())
 	}
 	m.rebuild(current)
-}
-
-func (m *model) guides(item row, limit int) string {
-	depth := min(item.depth, max(0, limit))
-	if depth == 0 {
-		return ""
-	}
-	guides := make([]rune, depth)
-	for i := depth - 1; i >= 0; i-- {
-		if i == depth-1 {
-			guides[i] = '├'
-			if item.last {
-				guides[i] = '└'
-			}
-		} else if item.last {
-			guides[i] = ' '
-		} else {
-			guides[i] = '│'
-		}
-		item = m.rows[item.parent]
-	}
-	return string(guides)
 }
 
 func (m *model) activate() {

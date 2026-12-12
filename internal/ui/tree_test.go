@@ -119,14 +119,14 @@ func TestEmptyTreeDistinguishesFilteredChanges(t *testing.T) {
 	}
 }
 
-func TestTreeClickAndGuides(t *testing.T) {
+func TestTreeClickAndIndentation(t *testing.T) {
 	m := New(context.Background(), ".", nil, nil)
 	m.Update(tea.WindowSizeMsg{Width: 48, Height: 6})
 	repo := &worktree.Snapshot{Repository: worktree.Repository{Root: "project"}, Changes: []worktree.Change{
 		{Path: "src/a.go"}, {Path: "src/b.go"}, {Path: "test/a.go"},
 	}}
 	m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo}})
-	if m.guides(m.rows[2], 10) != "│├" || m.guides(m.rows[3], 10) != "│└" {
+	if strings.ContainsAny(m.View(), "│├└") || !strings.HasPrefix(ansi.Strip(m.treeLine(3, 48)), "    ") {
 		t.Fatal(m.View())
 	}
 	click := func(y int) {

@@ -6,7 +6,6 @@ import (
 )
 
 const (
-	guideColor  = lipgloss.Color("#435062")
 	green       = lipgloss.Color("#6AAB73")
 	red         = lipgloss.Color("#F07878")
 	blue        = lipgloss.Color("#6CA6F9")

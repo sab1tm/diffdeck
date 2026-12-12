@@ -74,9 +74,9 @@ func (m *model) fileLine(item row, width int, style lipgloss.Style) string {
 		stats = ""
 	}
 	available := width - ansi.StringWidth(stats)
-	guides := m.guides(item, available-12)
-	prefix := style.Foreground(guideColor).Render(guides)
-	available -= ansi.StringWidth(guides)
+	indent := min(item.depth, max(0, available-12))
+	prefix := style.Render(strings.Repeat(" ", indent))
+	available -= indent
 	if m.icons.nerd && available >= 10 {
 		glyph, color := fileIcon(name)
 		prefix += style.Foreground(color).Render("  " + glyph + " ")
@@ -205,9 +205,9 @@ func (m *model) treeLine(index, width int) string {
 		return prefix + m.repositoryLine(item, marker, width, style)
 	}
 	marker += folderIcon + " "
-	guides := m.guides(item, width-10)
-	prefix += style.Foreground(guideColor).Render(guides)
-	width -= ansi.StringWidth(guides)
+	indent := min(item.depth, max(0, width-10))
+	prefix += style.Render(strings.Repeat(" ", indent))
+	width -= indent
 	parent := m.rows[item.parent]
 	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/"))
 	return prefix + style.Render(fit(marker+tail(label, width-ansi.StringWidth(marker)), width))
