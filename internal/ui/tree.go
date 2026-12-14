@@ -17,7 +17,7 @@ func terminalIcons() treeIcons {
 	if os.Getenv("REX_BLOCK") != "" || strings.EqualFold(os.Getenv("TERM_PROGRAM"), "rex") {
 		return treeIcons{nerd: true, repo: "\ue702", open: "\uf07c", closed: "\uf07b"}
 	}
-	return treeIcons{repo: "⎇", open: "▱", closed: "▰"}
+	return treeIcons{repo: "⎇", open: "📂", closed: "📁"}
 }
 
 type row struct {
