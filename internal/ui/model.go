@@ -42,6 +42,8 @@ type model struct {
 	active              int
 	width, height       int
 	showDiff            bool
+	help, blurred       bool
+	helpTop             int
 	request             uint64
 	cancel              context.CancelFunc
 	patch               result
@@ -127,8 +129,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	opened := m.openFile()
 	var next tea.Cmd
 	switch event := msg.(type) {
+	case tea.FocusMsg:
+		m.blurred = false
+	case tea.BlurMsg:
+		m.blurred = true
+		m.clickedFile = ""
 	case tea.WindowSizeMsg:
 		m.width, m.height = event.Width, event.Height
+		m.scrollHelp(0)
 	case flashExpired:
 		for key, until := range m.recent {
 			if !until.After(time.Time(event)) {
@@ -162,7 +170,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		m.clickedFile = ""
 		key := event.String()
+		if m.help && key != "q" && key != "ctrl+c" {
+			switch key {
+			case "?", "esc":
+				m.help = false
+			case "up", "pgup":
+				m.scrollHelp(-1)
+			case "down", "pgdown":
+				m.scrollHelp(1)
+			}
+			return m, nil
+		}
 		switch key {
+		case "?":
+			m.help, m.helpTop = true, 0
 		case "ctrl+c", "q":
 			return m, tea.Quit
 		case "f":
@@ -219,16 +240,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) mousePress(event tea.MouseMsg) {
 	previous := m.clickedFile
 	m.clickedFile = ""
+	if m.help {
+		switch event.Button {
+		case tea.MouseButtonWheelUp:
+			m.scrollHelp(-1)
+		case tea.MouseButtonWheelDown:
+			m.scrollHelp(1)
+		case tea.MouseButtonLeft:
+			m.help = false
+		}
+		return
+	}
+	if event.Button == tea.MouseButtonLeft && event.Y == m.height-1 && event.X == m.width-1 {
+		m.help, m.helpTop = true, 0
+		return
+	}
 	switch event.Button {
 	case tea.MouseButtonWheelUp:
 		m.move(-3)
 	case tea.MouseButtonWheelDown:
 		m.move(3)
 	case tea.MouseButtonLeft:
-		if m.showDiff || event.Y <= 0 || event.Y >= m.height-1 || event.X < 0 || event.X >= m.width {
+		if m.showDiff || event.Y < 0 || event.Y >= m.height-1 || event.X < 0 || event.X >= m.width {
 			return
 		}
-		index := m.treeIndex(event.Y - 1)
+		index := m.treeIndex(max(0, event.Y-1))
 		if index >= len(m.rows) {
 			return
 		}

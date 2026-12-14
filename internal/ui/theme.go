@@ -9,7 +9,10 @@ const (
 	green       = lipgloss.Color("#6AAB73")
 	red         = lipgloss.Color("#F07878")
 	blue        = lipgloss.Color("#6CA6F9")
-	branchColor = lipgloss.Color("#C69BDC")
+	branchColor = lipgloss.Color("#AD91C4")
+	muted       = lipgloss.Color("#707D91")
+	addCount    = lipgloss.Color("#79A789")
+	delCount    = lipgloss.Color("#CB858B")
 )
 
 var (
@@ -17,8 +20,9 @@ var (
 	panel       = editor
 	heading     = panel.Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
 	repository  = editor.Background(lipgloss.Color("#191F29")).Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
-	folderStyle = panel.Foreground(lipgloss.Color("#B9BEC8")).Bold(true)
-	selection   = lipgloss.Color("#293649")
+	folderStyle = panel.Foreground(lipgloss.Color("#9AA6B6"))
+	selection   = lipgloss.Color("#202F42")
+	statusStyle = panel.Background(lipgloss.Color("#171E28")).Foreground(lipgloss.Color("#ABB6C6"))
 	hunkStyle   = editor.Background(lipgloss.Color("#172231")).Foreground(lipgloss.Color("#93AFD4"))
 )
 

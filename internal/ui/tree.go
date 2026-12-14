@@ -26,6 +26,7 @@ type row struct {
 	dir           string
 	depth, parent int
 	count         int
+	totals        worktree.Counts
 }
 
 func (r row) key() string {
@@ -59,6 +60,7 @@ func (m *model) hidden(name string) bool {
 }
 
 type folder struct {
+	totals   worktree.Counts
 	dir      string
 	children []*folder
 	byName   map[string]*folder
@@ -80,6 +82,9 @@ func (f *folder) insert(file worktree.Change) {
 			f.children = append(f.children, child)
 		}
 		f = child
+		f.totals.Added += file.Added
+		f.totals.Deleted += file.Deleted
+		f.totals.Unknown = f.totals.Unknown || file.Unknown
 	}
 	f.files = append(f.files, file)
 }
@@ -89,6 +94,7 @@ func (m *model) appendFolder(f *folder, item row) {
 		f = f.children[0]
 	}
 	item.dir = f.dir
+	item.totals = f.totals
 	index := len(m.rows)
 	m.rows = append(m.rows, item)
 	if m.collapsed[item.key()] {

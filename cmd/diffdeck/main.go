@@ -59,7 +59,7 @@ func run() error {
 	go git.Monitor(ctx, root, updates)
 	viewer := ui.New(ctx, root, git, updates)
 	viewer.Restore()
-	_, err = tea.NewProgram(viewer, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	_, err = tea.NewProgram(viewer, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus()).Run()
 	cancel()
 	if err != nil {
 		return err

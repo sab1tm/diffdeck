@@ -82,45 +82,51 @@ func repoName(repo *worktree.Snapshot) string {
 	return filepath.Base(repo.Root)
 }
 
-func (m *model) repositoryLine(item row, marker string, width int, style lipgloss.Style) string {
-	title := marker + m.icons.repo + " " + clean(repoName(item.repo))
+func fileCount(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return strconv.Itoa(n) + " files"
+}
+
+func (m *model) repositoryLine(item row, width int, style lipgloss.Style, pinned bool) string {
+	title := m.icons.repo + " " + clean(repoName(item.repo))
 	if item.repo.Err != nil {
 		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
 	}
-	count := "  " + strconv.Itoa(item.count)
-	room := width - len(count)
-	if room < 8 {
+	count := "  " + fileCount(item.count)
+	if width < 25 {
+		count = "  " + strconv.Itoa(item.count)
+	}
+	if width-len(count) < 6 {
 		return style.Render(fit(title, width))
 	}
-	branch := clean(item.repo.Branch)
-	branchWidth := max(room-ansi.StringWidth(title), room/3)
-	if branch == "" || branchWidth < 6 {
-		return style.Render(fit(title, room) + count)
+	room := width - len(count)
+	branch := ""
+	if !pinned && item.repo.Branch != "" && room-ansi.StringWidth(title) > 5 {
+		branch = "  [" + ansi.Truncate(clean(item.repo.Branch), room-ansi.StringWidth(title)-4, "…") + "]"
 	}
-	titleWidth := room - min(branchWidth, ansi.StringWidth(branch)+4)
-	branchLabel := "  [" + ansi.Truncate(branch, room-titleWidth-4, "…") + "]"
-	return style.Render(fit(title, titleWidth)) + style.Bold(false).Foreground(branchColor).Render(branchLabel) + style.Render(count)
+	return style.Render(fit(title, room-ansi.StringWidth(branch))) + style.Bold(false).Foreground(branchColor).Render(branch) + style.Bold(false).Render(count)
+}
+
+func (m *model) rowStats(counts worktree.Counts, style lipgloss.Style, width int, selected bool) string {
+	if m.width < 45 && !selected {
+		return ""
+	}
+	stats := lineCounts(counts, style, width)
+	if width-ansi.StringWidth(stats) < 10 {
+		return ""
+	}
+	return stats
 }
 
 func (m *model) fileLine(item row, width int, style lipgloss.Style) string {
 	name := clean(path.Base(item.file.Path))
-	stats := lineCounts(item.file.Counts, style, width)
-	if width-ansi.StringWidth(stats) < 7 {
-		stats = ""
-	}
-	available := width - ansi.StringWidth(stats)
-	indent := min(item.depth, min(6, max(0, available-12)))
-	prefix := style.Render(strings.Repeat(" ", indent))
-	available -= indent
-	if m.icons.nerd && available >= 10 {
+	if m.icons.nerd && width >= 10 {
 		glyph, color := fileIcon(name)
-		prefix += style.Foreground(color).Render("  " + glyph + " ")
-		available -= 4
-	} else if available >= 4 {
-		prefix += style.Render("  ")
-		available -= 2
+		return style.Foreground(color).Render("  "+glyph+" ") + style.Render(fit(name, width-4))
 	}
-	return prefix + style.Render(fit(name, available)) + stats
+	return style.Render(fit("  "+name, width))
 }
 
 func lineCounts(counts worktree.Counts, style lipgloss.Style, width int) string {
@@ -141,7 +147,7 @@ func lineCounts(counts worktree.Counts, style lipgloss.Style, width int) string 
 	if plus == "" && minus == "" {
 		return ""
 	}
-	return style.Foreground(green).Render(fmt.Sprintf(" %*s", column, plus)) + style.Foreground(red).Render(fmt.Sprintf(" %*s", column, minus))
+	return style.Foreground(addCount).Render(fmt.Sprintf(" %*s", column, plus)) + style.Foreground(delCount).Render(fmt.Sprintf(" %*s", column, minus))
 }
 
 func (m *model) selectedPath(item row) string {
@@ -152,22 +158,23 @@ func (m *model) selectedPath(item row) string {
 }
 
 func (m *model) treeHeader(item row) string {
-	title := m.selectedPath(item)
-	if m.files > 0 {
-		title += fmt.Sprintf(" · %d file", m.files)
-		if m.files != 1 {
-			title += "s"
+	if item.repo == nil {
+		return heading.Render(fit("Changes", m.width))
+	}
+	branch := clean(item.repo.Branch)
+	if branch != "" {
+		icon := "⎇"
+		if m.icons.nerd {
+			icon = "\ue0a0"
 		}
+		branch = "   " + icon + " " + branch
 	}
-	stats := lineCounts(m.totals, heading, m.width)
-	room := m.width - ansi.StringWidth(stats)
-	if room < 7 {
-		return heading.Render(fit(title, m.width))
+	label := m.selectedPath(item)
+	if branch != "" && (item.parent < 0 || ansi.StringWidth(branch)+ansi.StringWidth(label)+2 > m.width) {
+		label = ""
 	}
-	if room < ansi.StringWidth(title) {
-		title = "Changes"
-	}
-	return heading.Render(fit(title, room)) + stats
+	room := max(0, m.width-ansi.StringWidth(label))
+	return statusStyle.Foreground(branchColor).Render(fit(branch, room)) + statusStyle.Render(fit(tail(label, m.width), m.width-room))
 }
 
 func (m *model) emptyLine(y int) string {
@@ -220,39 +227,69 @@ func (m *model) treeLine(index, width int) string {
 	case item.dir != "":
 		style = folderStyle
 	}
-	prefix := ""
-	if index == m.cursor {
+	selected := index == m.cursor
+	recent := item.file.Path != "" && m.isRecent(item)
+	bar, accent := " ", blue
+	if recent {
+		style = style.Background(lipgloss.Color("#203C3E"))
+	}
+	if selected {
+		bar = "▏"
 		style = style.Background(selection)
-		if style.Render("x") == "x" {
-			prefix = "› "
-			width = max(0, width-2)
+		if m.blurred {
+			style = style.Background(lipgloss.Color("#191F29"))
+			accent = muted
+		} else if recent {
+			style = style.Background(lipgloss.Color("#294852"))
 		}
 	}
+	prefix := style.Foreground(accent).Render(bar)
+	width--
+	collapsed := m.collapsed[item.key()]
+	stats := ""
 	if item.file.Path != "" {
-		if m.isRecent(item) {
-			style = style.Background(lipgloss.Color("#203C3E"))
-			if index == m.cursor {
-				style = style.Background(lipgloss.Color("#365673")).Bold(true)
-			}
-		}
-		return prefix + m.fileLine(item, width, style)
+		stats = m.rowStats(item.file.Counts, style, width, selected)
+	} else if item.dir != "" && collapsed {
+		stats = m.rowStats(item.totals, style, width, selected)
 	}
-	marker := "▾ "
-	folderIcon := m.icons.open
-	if m.collapsed[item.key()] {
-		marker = "▸ "
-		folderIcon = m.icons.closed
+	width -= ansi.StringWidth(stats)
+	maxIndent := 12
+	if m.width <= 70 {
+		maxIndent = 8
 	}
-	if item.dir == "" {
-		return prefix + m.repositoryLine(item, marker, width, style)
-	}
-	marker += folderIcon + " "
-	indent := min(item.depth, min(6, max(0, width-10)))
+	indent := min(2*item.depth, maxIndent, max(0, width-14))
 	prefix += style.Render(strings.Repeat(" ", indent))
 	width -= indent
-	parent := m.rows[item.parent]
-	label := clean(strings.TrimPrefix(item.dir, parent.dir+"/"))
-	return prefix + style.Render(fit(marker+compactPath(label, width-ansi.StringWidth(marker)), width))
+	if item.file.Path != "" {
+		return prefix + m.fileLine(item, width, style) + stats
+	}
+	marker, icon := "▾ ", m.icons.open
+	if collapsed {
+		marker, icon = "▸ ", m.icons.closed
+	}
+	prefix += style.Bold(false).Foreground(muted).Render(marker)
+	width -= 2
+	if item.dir == "" {
+		return prefix + m.repositoryLine(item, width, style, m.height > 3 && index == m.treeIndex(0))
+	}
+	prefix += style.Render(icon + " ")
+	width -= ansi.StringWidth(icon) + 1
+	label := clean(strings.TrimPrefix(item.dir, m.rows[item.parent].dir+"/"))
+	label = compactPath(label, width)
+	var line strings.Builder
+	line.WriteString(prefix)
+	for i, part := range strings.Split(label, "/") {
+		if i > 0 {
+			line.WriteString(style.Foreground(muted).Render("/"))
+		}
+		if part == "…" {
+			line.WriteString(style.Foreground(muted).Render(part))
+		} else {
+			line.WriteString(style.Render(part))
+		}
+	}
+	line.WriteString(style.Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(label)))))
+	return line.String() + stats
 }
 
 func (m *model) View() string {
@@ -260,23 +297,18 @@ func (m *model) View() string {
 		return ""
 	}
 	current := m.selected()
-	header := m.treeHeader(current)
-	footer := "Enter diff  ←/→ folders  f filter  q quit"
-	if m.filter && m.hiddenCount > 0 {
-		footer = fmt.Sprintf("Enter diff  f show %d hidden  ←/→ folders  q quit", m.hiddenCount)
+	if m.help {
+		return m.helpView()
 	}
-	if current.file.Path == "" && current.repo != nil {
-		footer = "Enter toggle  f filter  q quit"
-	}
-	if len(m.rows) == 0 {
-		footer = "q quit"
-		if m.hiddenCount > 0 {
-			footer = "f show hidden  q quit"
-		}
-	}
-	if m.showDiff {
+	header := ""
+	footer := m.statusBar()
+	pinned := !m.showDiff && len(m.rows) > 0 && m.height > 3
+	if pinned {
+		header = fit(m.treeLine(m.treeIndex(0), m.width), m.width)
+	} else if !m.showDiff {
+		header = m.treeHeader(current)
+	} else {
 		header = tail(clean(current.file.Path), m.width)
-		footer = "Esc tree  ↑/↓ change  PgUp/PgDn scroll  ←/→ pan  q quit"
 		if len(m.patch.changes) > 0 {
 			counter := fmt.Sprintf("  %d/%d", m.active+1, len(m.patch.changes))
 			if m.active < 0 {
@@ -286,13 +318,7 @@ func (m *model) View() string {
 				header = fit(tail(clean(current.file.Path), m.width-len(counter)), m.width-len(counter)) + counter
 			}
 		}
-		if m.patch.truncated {
-			footer = "Esc tree  Diff truncated  ↑/↓ change"
-		}
 		header = heading.Render(fit(header, m.width))
-	}
-	if m.data.Status != "" && len(m.rows) > 0 {
-		footer = clean(m.data.Status) + "  " + footer
 	}
 	var screen strings.Builder
 	if m.height > 1 {
@@ -304,6 +330,12 @@ func (m *model) View() string {
 		switch {
 		case !m.showDiff && len(m.rows) == 0:
 			line = m.emptyLine(y)
+		case pinned && y == 0:
+			item := m.rows[m.treeIndex(0)]
+			if item.repo == current.repo {
+				item = current
+			}
+			line = m.treeHeader(item)
 		case !m.showDiff:
 			line = fit(m.treeLine(m.treeIndex(y), m.width), m.width)
 		case m.scroll+y < len(m.patch.lines):
@@ -322,6 +354,6 @@ func (m *model) View() string {
 		screen.WriteString(line)
 		screen.WriteByte('\n')
 	}
-	screen.WriteString(panel.Render(fit(footer, m.width)))
+	screen.WriteString(footer)
 	return screen.String()
 }
