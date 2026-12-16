@@ -38,7 +38,7 @@ func TestWordChangesKeepCodeAndHighlightSeparateEdits(t *testing.T) {
 	if len(edits[1]) != 2 || len(edits[2]) != 2 || edits[1][0].text != "old" || edits[2][0].text != "новый" || edits[2][1].text != "20" {
 		t.Fatal(edits)
 	}
-	renderer := codeRenderer{changes: edits[1], color: green}
+	renderer := codeRenderer{changes: edits[1], color: mint}
 	renderer.write(editor, "call(o")
 	renderer.write(editor, "ld, stable, 10);")
 	if ansi.Strip(renderer.String()) != lines[1][1:] || len(renderer.changes) != 0 {

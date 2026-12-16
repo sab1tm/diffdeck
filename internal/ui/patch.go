@@ -147,11 +147,11 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 		number, tokens := newLine, source.after
 		switch kind {
 		case '-':
-			gutter = base.Foreground(red).Bold(true)
+			gutter = base.Foreground(coral).Bold(true)
 			number, tokens = oldLine, source.before
 			oldLine++
 		case '+':
-			gutter = base.Foreground(green).Bold(true)
+			gutter = base.Foreground(mint).Bold(true)
 			newLine++
 		default:
 			oldLine++

@@ -78,7 +78,7 @@ func TestTreeLabelsAndLineCounts(t *testing.T) {
 			t.Fatal(line)
 		}
 	}
-	if !strings.Contains(ansi.Strip(m.treeLine(0, 48)), "[dev]") {
+	if !strings.Contains(ansi.Strip(m.treeLine(0, 48)), m.branchIcon()+" dev") {
 		t.Fatal("missing branch")
 	}
 	if got := strings.Fields(ansi.Strip(m.treeLine(2, 32))); strings.Join(got[len(got)-2:], " ") != "+123 -12" {
@@ -92,7 +92,7 @@ func TestTreeHeaderShowsSelectedPath(t *testing.T) {
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
 	m.width = 80
-	header := ansi.Strip(m.treeHeader(m.selected()))
+	header := ansi.Strip(m.treeHeader(m.selected(), true))
 	if !strings.Contains(header, "service/src/main.go") {
 		t.Fatal(header)
 	}
@@ -217,7 +217,7 @@ func TestTreeHeaderEscapesControlCharacters(t *testing.T) {
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
 	m.width = 80
-	if header := m.treeHeader(m.selected()); strings.Contains(header, "\x1b[2J") {
+	if header := m.treeHeader(m.selected(), true); strings.Contains(header, "\x1b[2J") {
 		t.Fatalf("%q", header)
 	}
 }

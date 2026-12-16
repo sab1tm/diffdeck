@@ -89,24 +89,34 @@ func fileCount(n int) string {
 	return strconv.Itoa(n) + " files"
 }
 
-func (m *model) repositoryLine(item row, width int, style lipgloss.Style, pinned bool) string {
-	title := m.icons.repo + " " + clean(repoName(item.repo))
+func (m *model) branchIcon() string {
+	if m.icons.nerd {
+		return "\ue0a0"
+	}
+	return "⎇"
+}
+
+func (m *model) repositoryLine(item row, width int, style lipgloss.Style) string {
+	icon := style.Foreground(mint).Render(m.icons.repo + " ")
+	width -= lipgloss.Width(icon)
+	name := clean(repoName(item.repo))
 	if item.repo.Err != nil {
-		return style.Render(fit(title+"  ! "+clean(item.repo.Err.Error()), width))
+		return icon + style.Render(fit(name+"  ! "+clean(item.repo.Err.Error()), width))
 	}
-	count := "  " + fileCount(item.count)
+	count := fileCount(item.count)
 	if width < 25 {
-		count = "  " + strconv.Itoa(item.count)
+		count = strconv.Itoa(item.count)
 	}
-	if width-len(count) < 6 {
-		return style.Render(fit(title, width))
+	count = style.Bold(false).Foreground(lilac).Background(lipgloss.Color("#302B48")).Padding(0, 1).Render(count) + style.Render(" ")
+	room := width - lipgloss.Width(count)
+	if room < 6 {
+		return icon + style.Render(fit(name, width))
 	}
-	room := width - len(count)
 	branch := ""
-	if !pinned && item.repo.Branch != "" && room-ansi.StringWidth(title) > 5 {
-		branch = "  [" + ansi.Truncate(clean(item.repo.Branch), room-ansi.StringWidth(title)-4, "…") + "]"
+	if free := room - ansi.StringWidth(name) - 3; free >= 4 {
+		branch = "  " + ansi.Truncate(m.branchIcon()+" "+clean(item.repo.Branch), free, "…") + " "
 	}
-	return style.Render(fit(title, room-ansi.StringWidth(branch))) + style.Bold(false).Foreground(branchColor).Render(branch) + style.Bold(false).Render(count)
+	return icon + style.Render(fit(name, room-ansi.StringWidth(branch))) + style.Bold(false).Foreground(lilac).Render(branch) + count
 }
 
 func (m *model) rowStats(counts worktree.Counts, style lipgloss.Style, width int, selected bool) string {
@@ -157,27 +167,24 @@ func (m *model) selectedPath(item row) string {
 	return clean(path.Join(repoName(item.repo), item.dir, item.file.Path))
 }
 
-func (m *model) treeHeader(item row) string {
+// treeHeader shows the branch of item's repository and, if asked, the path of item.
+func (m *model) treeHeader(item row, withPath bool) string {
 	if item.repo == nil {
-		return heading.Render(fit("Changes", m.width))
+		return branchBar.Render(fit("   Changes", m.width))
 	}
-	branch := clean(item.repo.Branch)
-	if branch != "" {
-		icon := "⎇"
-		if m.icons.nerd {
-			icon = "\ue0a0"
+	branch := "   " + m.branchIcon() + " " + clean(item.repo.Branch)
+	label := ""
+	if withPath && item.parent >= 0 {
+		label = m.selectedPath(item) + " "
+		if ansi.StringWidth(branch)+ansi.StringWidth(label)+2 > m.width {
+			label = ""
 		}
-		branch = "   " + icon + " " + branch
-	}
-	label := m.selectedPath(item)
-	if branch != "" && (item.parent < 0 || ansi.StringWidth(branch)+ansi.StringWidth(label)+2 > m.width) {
-		label = ""
 	}
 	room := max(0, m.width-ansi.StringWidth(label))
-	return statusStyle.Foreground(branchColor).Render(fit(branch, room)) + statusStyle.Render(fit(tail(label, m.width), m.width-room))
+	return branchBar.Render(fit(branch, room)) + branchBar.Foreground(slate).Render(label)
 }
 
-func (m *model) emptyLine(y int) string {
+func (m *model) emptyMessage() (string, string) {
 	title := "✓ Working tree clean"
 	detail := fmt.Sprintf("Watching %d repositories", len(m.data.Repos))
 	if len(m.data.Repos) == 1 {
@@ -195,18 +202,49 @@ func (m *model) emptyLine(y int) string {
 		title = clean(m.data.Status)
 		detail = ""
 	}
-	center := max(0, (m.height-4)/2)
-	text := ""
-	style := panel
-	switch y {
-	case center:
-		text = title
-		style = heading
-	case center + 1:
-		text = detail
+	return title, detail
+}
+
+// emptyView centers the empty-tree message in height lines.
+func (m *model) emptyView(height int) []string {
+	title, detail := m.emptyMessage()
+	box := lipgloss.JoinVertical(lipgloss.Center,
+		heading.Foreground(mint).Render(ansi.Truncate(title, m.width, "…")),
+		panel.Foreground(slate).Render(ansi.Truncate(detail, m.width, "…")))
+	if framed := card.Render(box); lipgloss.Width(framed) <= m.width && lipgloss.Height(framed) <= height {
+		box = framed
 	}
-	pad := strings.Repeat(" ", max(0, (m.width-ansi.StringWidth(text))/2))
-	return style.Render(fit(pad+text, m.width))
+	lines := strings.Split(lipgloss.Place(m.width, height, lipgloss.Center, lipgloss.Center, box, lipgloss.WithWhitespaceBackground(ink)), "\n")
+	return lines[:min(len(lines), height)]
+}
+
+// rowStyle returns the style of a tree row and the color of its selection bar.
+func (m *model) rowStyle(item row, selected, recent bool) (lipgloss.Style, lipgloss.Color) {
+	style := panel
+	switch {
+	case item.parent < 0:
+		style = repository
+	case item.dir != "":
+		style = folderStyle
+	case item.file.Kind == 'A':
+		style = panel.Foreground(lipgloss.Color("#80D3AE"))
+	case item.file.Kind == 'D':
+		style = panel.Foreground(coral)
+	default:
+		style = panel.Foreground(lipgloss.Color("#8DBBFF"))
+	}
+	if recent {
+		style = style.Background(lipgloss.Color("#163630"))
+	}
+	switch {
+	case !selected:
+		return style, slate
+	case m.blurred:
+		return style.Background(lipgloss.Color("#1D2935")), slate
+	case recent:
+		return style.Background(lipgloss.Color("#21504A")).Bold(true), mint
+	}
+	return style.Background(lipgloss.Color("#223552")).Bold(true), mint
 }
 
 func (m *model) treeLine(index, width int) string {
@@ -214,34 +252,12 @@ func (m *model) treeLine(index, width int) string {
 		return panel.Render(fit("", width))
 	}
 	item := m.rows[index]
-	style := repository
-	switch {
-	case item.file.Path != "":
-		style = panel.Foreground(blue)
-		switch item.file.Kind {
-		case 'A':
-			style = panel.Foreground(green)
-		case 'D':
-			style = panel.Foreground(red)
-		}
-	case item.dir != "":
-		style = folderStyle
-	}
 	selected := index == m.cursor
 	recent := item.file.Path != "" && m.isRecent(item)
-	bar, accent := " ", blue
-	if recent {
-		style = style.Background(lipgloss.Color("#203C3E"))
-	}
+	style, accent := m.rowStyle(item, selected, recent)
+	bar := " "
 	if selected {
-		bar = "▏"
-		style = style.Background(selection)
-		if m.blurred {
-			style = style.Background(lipgloss.Color("#191F29"))
-			accent = muted
-		} else if recent {
-			style = style.Background(lipgloss.Color("#294852"))
-		}
+		bar = "▌"
 	}
 	prefix := style.Foreground(accent).Render(bar)
 	width--
@@ -270,9 +286,9 @@ func (m *model) treeLine(index, width int) string {
 	prefix += style.Bold(false).Foreground(muted).Render(marker)
 	width -= 2
 	if item.dir == "" {
-		return prefix + m.repositoryLine(item, width, style, m.height > 3 && index == m.treeIndex(0))
+		return prefix + m.repositoryLine(item, width, style)
 	}
-	prefix += style.Render(icon + " ")
+	prefix += style.Foreground(lipgloss.Color("#82ACC9")).Render(icon + " ")
 	width -= ansi.StringWidth(icon) + 1
 	label := clean(strings.TrimPrefix(item.dir, m.rows[item.parent].dir+"/"))
 	label = compactPath(label, width)
@@ -292,68 +308,110 @@ func (m *model) treeLine(index, width int) string {
 	return line.String() + stats
 }
 
+// chrome reports whether the screen has room for the title bar and the path line.
+func (m *model) chrome() bool {
+	return m.width >= 24 && m.height >= 8
+}
+
+// contentHeight is the height the tree layout gets. The title bar and the path
+// line take two rows, and the branch line under the pinned repository is dropped.
+func (m *model) contentHeight() int {
+	if m.chrome() && !m.showDiff && len(m.rows) > 0 {
+		return m.height - 1
+	}
+	return m.height
+}
+
 func (m *model) View() string {
 	if m.height < 1 || m.width < 1 {
 		return ""
 	}
-	current := m.selected()
 	if m.help {
 		return m.helpView()
 	}
-	header := ""
-	footer := m.statusBar()
-	pinned := !m.showDiff && len(m.rows) > 0 && m.height > 3
-	if pinned {
-		header = fit(m.treeLine(m.treeIndex(0), m.width), m.width)
-	} else if !m.showDiff {
-		header = m.treeHeader(current)
-	} else {
-		header = tail(clean(current.file.Path), m.width)
-		if len(m.patch.changes) > 0 {
-			counter := fmt.Sprintf("  %d/%d", m.active+1, len(m.patch.changes))
-			if m.active < 0 {
-				counter = fmt.Sprintf("  %d changes", len(m.patch.changes))
-			}
-			if m.width > len(counter)+10 {
-				header = fit(tail(clean(current.file.Path), m.width-len(counter)), m.width-len(counter)) + counter
-			}
+	var lines []string
+	switch {
+	case m.showDiff:
+		if m.height > 1 {
+			lines = append(lines, m.titleBar())
 		}
-		header = heading.Render(fit(header, m.width))
+		for y := 0; y < m.height-2; y++ {
+			lines = append(lines, m.diffLine(y))
+		}
+	case len(m.rows) == 0:
+		if m.chrome() {
+			lines = append(lines, m.titleBar())
+		}
+		lines = append(lines, m.emptyView(m.height-1-len(lines))...)
+	default:
+		lines = m.treeView()
 	}
-	var screen strings.Builder
-	if m.height > 1 {
-		screen.WriteString(header)
-		screen.WriteByte('\n')
+	return strings.Join(append(lines, m.footer()), "\n")
+}
+
+// treeView renders every line above the footer: the title bar, the pinned
+// repository with its branch, the tree rows and the path of the selection.
+func (m *model) treeView() []string {
+	var lines []string
+	chrome := m.chrome()
+	if chrome {
+		lines = append(lines, m.titleBar())
 	}
-	for y := 0; y < m.height-2; y++ {
-		var line string
-		switch {
-		case !m.showDiff && len(m.rows) == 0:
-			line = m.emptyLine(y)
-		case pinned && y == 0:
+	current := m.selected()
+	height := m.contentHeight()
+	pinned := height > 3
+	if height > 1 {
+		if pinned {
+			lines = append(lines, fit(m.treeLine(m.treeIndex(0), m.width), m.width))
+		} else {
+			lines = append(lines, m.treeHeader(current, true))
+		}
+	}
+	for y := 0; y < height-2; y++ {
+		if pinned && y == 0 {
+			if chrome {
+				continue
+			}
 			item := m.rows[m.treeIndex(0)]
 			if item.repo == current.repo {
 				item = current
 			}
-			line = m.treeHeader(item)
-		case !m.showDiff:
-			line = fit(m.treeLine(m.treeIndex(y), m.width), m.width)
-		case m.scroll+y < len(m.patch.lines):
-			index := m.scroll + y
-			marker := " "
-			if m.active >= 0 && m.active < len(m.patch.changes) && m.patch.changes[m.active] == index {
-				marker = "›"
-			}
-			entry := m.patch.lines[index]
-			line = background(entry.kind).Foreground(blue).Render(marker) + entry.render(m.width-1, m.offset)
-		case len(m.patch.lines) == 0 && y == 0:
-			line = editor.Render(fit("Loading…", m.width))
-		default:
-			line = editor.Render(fit("", m.width))
+			lines = append(lines, m.treeHeader(item, !chrome))
+			continue
 		}
-		screen.WriteString(line)
-		screen.WriteByte('\n')
+		lines = append(lines, fit(m.treeLine(m.treeIndex(y), m.width), m.width))
 	}
-	screen.WriteString(footer)
-	return screen.String()
+	if chrome {
+		label := m.selectedPath(current)
+		if ansi.StringWidth(label) > m.width-2 {
+			label = compactPath(label, m.width-2)
+			if strings.HasSuffix(label, "…") {
+				label = tail(m.selectedPath(current), m.width-2)
+			}
+		}
+		lines = append(lines, statusStyle.Render(fit(" "+label, m.width)))
+	}
+	return lines
+}
+
+func (m *model) diffLine(y int) string {
+	index := m.scroll + y
+	if index >= len(m.patch.lines) {
+		if len(m.patch.lines) == 0 && y == 0 {
+			return editor.Foreground(slate).Render(fit(" Loading…", m.width))
+		}
+		return editor.Render(fit("", m.width))
+	}
+	entry := m.patch.lines[index]
+	marker, color := " ", blue
+	switch entry.kind {
+	case '+':
+		marker, color = "▎", mint
+	case '-':
+		marker, color = "▎", coral
+	}
+	if m.active >= 0 && m.active < len(m.patch.changes) && m.patch.changes[m.active] == index {
+		marker, color = "›", blue
+	}
+	return background(entry.kind).Foreground(color).Render(marker) + entry.render(m.width-1, m.offset)
 }

@@ -197,9 +197,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			m.showDiff = false
 		case "pgup":
-			m.move(-max(1, m.height-3))
+			m.move(-max(1, m.contentHeight()-3))
 		case "pgdown":
-			m.move(max(1, m.height-3))
+			m.move(max(1, m.contentHeight()-3))
 		case "up", "down":
 			delta := 1
 			if key == "up" {
@@ -226,6 +226,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.offset = max(0, min(m.offset, m.patch.widest+1-m.width))
 	visible := max(1, m.height-2)
 	m.scroll = max(0, min(m.scroll, len(m.patch.lines)-visible))
+	visible = max(1, m.contentHeight()-2)
 	if m.height < 3 {
 		return m, tea.Batch(next, load)
 	}
@@ -251,7 +252,7 @@ func (m *model) mousePress(event tea.MouseMsg) {
 		}
 		return
 	}
-	if event.Button == tea.MouseButtonLeft && event.Y == m.height-1 && event.X == m.width-1 {
+	if event.Button == tea.MouseButtonLeft && event.Y == m.height-1 && event.X >= m.width-3 {
 		m.help, m.helpTop = true, 0
 		return
 	}
@@ -261,7 +262,7 @@ func (m *model) mousePress(event tea.MouseMsg) {
 	case tea.MouseButtonWheelDown:
 		m.move(3)
 	case tea.MouseButtonLeft:
-		if m.showDiff || event.Y < 0 || event.Y >= m.height-1 || event.X < 0 || event.X >= m.width {
+		if m.showDiff || event.Y < 0 || m.chrome() && event.Y == 0 || event.Y >= m.contentHeight()-1 || event.X < 0 || event.X >= m.width {
 			return
 		}
 		index := m.treeIndex(max(0, event.Y-1))
