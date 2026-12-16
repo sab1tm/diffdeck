@@ -7,7 +7,6 @@ import (
 
 const (
 	ink      = lipgloss.Color("#0E1117")
-	blue     = lipgloss.Color("#6CA6F9")
 	mint     = lipgloss.Color("#74DFBE")
 	coral    = lipgloss.Color("#FF8E9D")
 	lilac    = lipgloss.Color("#B7A4FF")
@@ -24,10 +23,10 @@ var (
 	repository  = editor.Background(lipgloss.Color("#151C29")).Foreground(lipgloss.Color("#DFE1E5")).Bold(true)
 	folderStyle = panel.Foreground(lipgloss.Color("#B4BDD0"))
 	branchBar   = panel.Background(lipgloss.Color("#151C29")).Foreground(lilac)
-	statusStyle = panel.Background(lipgloss.Color("#171E28")).Foreground(slate)
 	barStyle    = panel.Background(lipgloss.Color("#1B2333")).Foreground(slate)
 	badge       = lipgloss.NewStyle().Bold(true).Foreground(ink).Background(mint).Padding(0, 1)
 	card        = panel.Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("#394960")).BorderBackground(ink).Padding(1, 2)
+	noteStyle   = panel.Foreground(lilac).Italic(true)
 	hunkStyle   = editor.Background(lipgloss.Color("#172231")).Foreground(lipgloss.Color("#93AFD4"))
 )
 

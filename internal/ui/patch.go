@@ -18,6 +18,7 @@ import (
 
 type patchLine struct {
 	gutter, body string
+	note         string // a summary that replaces Git's own text, such as "Binary file changed"
 	kind         byte
 	width        int
 }
@@ -95,6 +96,23 @@ func renderCode(kind byte, text string, lines [][]chroma.Token, number int, chan
 	return rendered.String()
 }
 
+// noteGutter indents lines without a line number, such as notes and hunk
+// headers, so they start in the code column.
+const noteGutter = "       "
+
+// notes returns the summaries of a patch that holds nothing else, such as a
+// binary file or a mode change without content changes.
+func notes(lines []patchLine) []string {
+	var found []string
+	for _, line := range lines {
+		if line.note == "" {
+			return nil
+		}
+		found = append(found, line.note)
+	}
+	return found
+}
+
 func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 	var lines []patchLine
 	oldLine, newLine := 0, 0
@@ -119,7 +137,7 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 			newLine, _ = strconv.Atoi(match[3])
 			inHunk = true
 			if oldLine > 1 || newLine > 1 {
-				lines = append(lines, patchLine{kind: '@', body: hunkStyle.Render(line), width: ansi.StringWidth(line)})
+				lines = append(lines, patchLine{kind: '@', gutter: hunkStyle.Render(noteGutter), body: hunkStyle.Render(line), width: ansi.StringWidth(line)})
 			}
 			continue
 		}
@@ -132,13 +150,19 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 				oldMode = mode
 				continue
 			}
+			note := ""
 			if mode, ok := strings.CutPrefix(line, "new mode "); ok {
-				line = modeNote(oldMode, mode)
+				note = modeNote(oldMode, mode)
+			} else if summary := binaryNote(line); summary != line {
+				note = summary
 			}
-			line = binaryNote(line)
+			if note != "" {
+				lines = append(lines, patchLine{note: note, gutter: editor.Render(noteGutter), body: noteStyle.Render(note), width: ansi.StringWidth(note)})
+				continue
+			}
 		}
 		if !inHunk || len(line) == 0 || !strings.ContainsRune("+- ", rune(line[0])) {
-			lines = append(lines, patchLine{body: editor.Render(line), width: ansi.StringWidth(line)})
+			lines = append(lines, patchLine{gutter: editor.Render(noteGutter), body: editor.Render(line), width: ansi.StringWidth(line)})
 			continue
 		}
 		kind := line[0]
@@ -147,18 +171,18 @@ func formatPatch(ctx context.Context, text string, source syntax) []patchLine {
 		number, tokens := newLine, source.after
 		switch kind {
 		case '-':
-			gutter = base.Foreground(coral).Bold(true)
+			gutter = base.Foreground(coral)
 			number, tokens = oldLine, source.before
 			oldLine++
 		case '+':
-			gutter = base.Foreground(mint).Bold(true)
+			gutter = base.Foreground(mint)
 			newLine++
 		default:
 			oldLine++
 			newLine++
 		}
 		lines = append(lines, patchLine{
-			gutter: gutter.Render(fmt.Sprintf("%4d %c ", number, kind)),
+			gutter: gutter.Render(fmt.Sprintf("%4d   ", number)),
 			body:   renderCode(kind, line[1:], tokens, number, changes[index]),
 			kind:   kind, width: ansi.StringWidth(line[1:]),
 		})

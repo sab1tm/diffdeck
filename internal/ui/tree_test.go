@@ -92,7 +92,7 @@ func TestTreeHeaderShowsSelectedPath(t *testing.T) {
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
 	m.width = 80
-	header := ansi.Strip(m.treeHeader(m.selected(), true))
+	header := ansi.Strip(m.treeHeader(m.selected()))
 	if !strings.Contains(header, "service/src/main.go") {
 		t.Fatal(header)
 	}
@@ -217,7 +217,7 @@ func TestTreeHeaderEscapesControlCharacters(t *testing.T) {
 	m.data = worktree.Update{Repos: []*worktree.Snapshot{repo}}
 	m.rebuild(row{})
 	m.width = 80
-	if header := m.treeHeader(m.selected(), true); strings.Contains(header, "\x1b[2J") {
+	if header := m.treeHeader(m.selected()); strings.Contains(header, "\x1b[2J") {
 		t.Fatalf("%q", header)
 	}
 }

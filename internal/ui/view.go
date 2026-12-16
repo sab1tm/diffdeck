@@ -167,14 +167,14 @@ func (m *model) selectedPath(item row) string {
 	return clean(path.Join(repoName(item.repo), item.dir, item.file.Path))
 }
 
-// treeHeader shows the branch of item's repository and, if asked, the path of item.
-func (m *model) treeHeader(item row, withPath bool) string {
+// treeHeader shows the branch of item's repository and the path of item.
+func (m *model) treeHeader(item row) string {
 	if item.repo == nil {
 		return branchBar.Render(fit("   Changes", m.width))
 	}
 	branch := "   " + m.branchIcon() + " " + clean(item.repo.Branch)
 	label := ""
-	if withPath && item.parent >= 0 {
+	if item.parent >= 0 {
 		label = m.selectedPath(item) + " "
 		if ansi.StringWidth(branch)+ansi.StringWidth(label)+2 > m.width {
 			label = ""
@@ -205,12 +205,13 @@ func (m *model) emptyMessage() (string, string) {
 	return title, detail
 }
 
-// emptyView centers the empty-tree message in height lines.
-func (m *model) emptyView(height int) []string {
-	title, detail := m.emptyMessage()
-	box := lipgloss.JoinVertical(lipgloss.Center,
-		heading.Foreground(mint).Render(ansi.Truncate(title, m.width, "…")),
-		panel.Foreground(slate).Render(ansi.Truncate(detail, m.width, "…")))
+// centered places a title and optional detail lines in a card in the middle of height lines.
+func (m *model) centered(height int, title string, details ...string) []string {
+	parts := []string{heading.Foreground(mint).Render(ansi.Truncate(title, m.width, "…"))}
+	for _, detail := range details {
+		parts = append(parts, panel.Foreground(slate).Render(ansi.Truncate(detail, m.width, "…")))
+	}
+	box := lipgloss.JoinVertical(lipgloss.Center, parts...)
 	if framed := card.Render(box); lipgloss.Width(framed) <= m.width && lipgloss.Height(framed) <= height {
 		box = framed
 	}
@@ -308,18 +309,9 @@ func (m *model) treeLine(index, width int) string {
 	return line.String() + stats
 }
 
-// chrome reports whether the screen has room for the title bar and the path line.
+// chrome reports whether the screen has room for the title bar.
 func (m *model) chrome() bool {
 	return m.width >= 24 && m.height >= 8
-}
-
-// contentHeight is the height the tree layout gets. The title bar and the path
-// line take two rows, and the branch line under the pinned repository is dropped.
-func (m *model) contentHeight() int {
-	if m.chrome() && !m.showDiff && len(m.rows) > 0 {
-		return m.height - 1
-	}
-	return m.height
 }
 
 func (m *model) View() string {
@@ -335,6 +327,10 @@ func (m *model) View() string {
 		if m.height > 1 {
 			lines = append(lines, m.titleBar())
 		}
+		if found := notes(m.patch.lines); found != nil && m.height > 2 {
+			lines = append(lines, m.centered(m.height-2, found[0], found[1:]...)...)
+			break
+		}
 		for y := 0; y < m.height-2; y++ {
 			lines = append(lines, m.diffLine(y))
 		}
@@ -342,7 +338,8 @@ func (m *model) View() string {
 		if m.chrome() {
 			lines = append(lines, m.titleBar())
 		}
-		lines = append(lines, m.emptyView(m.height-1-len(lines))...)
+		title, detail := m.emptyMessage()
+		lines = append(lines, m.centered(m.height-1-len(lines), title, detail)...)
 	default:
 		lines = m.treeView()
 	}
@@ -350,7 +347,7 @@ func (m *model) View() string {
 }
 
 // treeView renders every line above the footer: the title bar, the pinned
-// repository with its branch, the tree rows and the path of the selection.
+// repository and the tree rows.
 func (m *model) treeView() []string {
 	var lines []string
 	chrome := m.chrome()
@@ -358,13 +355,13 @@ func (m *model) treeView() []string {
 		lines = append(lines, m.titleBar())
 	}
 	current := m.selected()
-	height := m.contentHeight()
+	height := m.height
 	pinned := height > 3
 	if height > 1 {
 		if pinned {
 			lines = append(lines, fit(m.treeLine(m.treeIndex(0), m.width), m.width))
 		} else {
-			lines = append(lines, m.treeHeader(current, true))
+			lines = append(lines, m.treeHeader(current))
 		}
 	}
 	for y := 0; y < height-2; y++ {
@@ -376,20 +373,10 @@ func (m *model) treeView() []string {
 			if item.repo == current.repo {
 				item = current
 			}
-			lines = append(lines, m.treeHeader(item, !chrome))
+			lines = append(lines, m.treeHeader(item))
 			continue
 		}
 		lines = append(lines, fit(m.treeLine(m.treeIndex(y), m.width), m.width))
-	}
-	if chrome {
-		label := m.selectedPath(current)
-		if ansi.StringWidth(label) > m.width-2 {
-			label = compactPath(label, m.width-2)
-			if strings.HasSuffix(label, "…") {
-				label = tail(m.selectedPath(current), m.width-2)
-			}
-		}
-		lines = append(lines, statusStyle.Render(fit(" "+label, m.width)))
 	}
 	return lines
 }
@@ -398,20 +385,17 @@ func (m *model) diffLine(y int) string {
 	index := m.scroll + y
 	if index >= len(m.patch.lines) {
 		if len(m.patch.lines) == 0 && y == 0 {
-			return editor.Foreground(slate).Render(fit(" Loading…", m.width))
+			return editor.Foreground(slate).Render(fit(" "+noteGutter+"Loading…", m.width))
 		}
 		return editor.Render(fit("", m.width))
 	}
 	entry := m.patch.lines[index]
-	marker, color := " ", blue
+	marker, color := " ", slate
 	switch entry.kind {
 	case '+':
 		marker, color = "▎", mint
 	case '-':
 		marker, color = "▎", coral
-	}
-	if m.active >= 0 && m.active < len(m.patch.changes) && m.patch.changes[m.active] == index {
-		marker, color = "›", blue
 	}
 	return background(entry.kind).Foreground(color).Render(marker) + entry.render(m.width-1, m.offset)
 }

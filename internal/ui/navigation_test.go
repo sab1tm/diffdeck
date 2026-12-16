@@ -63,6 +63,12 @@ func TestEveryScreenFillsTheTerminal(t *testing.T) {
 			m.Update(result{id: 1, lines: lines, changes: changeStarts(lines)})
 		},
 		"help": func(m *model) { m.help = true },
+		"binary": func(m *model) {
+			m.Update(worktree.Update{Repos: []*worktree.Snapshot{repo, other}})
+			binary := formatPatch(context.Background(), "diff --git a/x.png b/x.png\nindex 1..2 100644\nBinary files a/x.png and b/x.png differ\n", syntax{})
+			m.showDiff, m.request = true, 1
+			m.Update(result{id: 1, lines: binary})
+		},
 	}
 	for name, setup := range screens {
 		for _, width := range []int{1, 8, 23, 24, 36, 47, 80} {

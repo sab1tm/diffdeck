@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"diffdeck/internal/worktree"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -21,19 +22,13 @@ func (m *model) titleBar() string {
 	if m.showDiff {
 		tag = badge.Background(lilac).Render("DIFF")
 		title = clean(m.selected().file.Path)
-		if n := len(m.patch.changes); n > 0 {
-			right = fmt.Sprintf(" %d changes ", n)
-			if m.active >= 0 {
-				right = fmt.Sprintf(" %d / %d ", m.active+1, n)
-			}
-			right = barStyle.Foreground(lilac).Bold(true).Render(right)
-		}
+		right = totalsBar(m.selected().file.Counts, 0, 0)
 	} else {
 		title = fileCount(m.files)
 		if len(m.rows) > 0 && m.rows[m.treeIndex(0)].count == m.files {
 			title = "Changes"
 		}
-		right = m.totalsBar(m.width - lipgloss.Width(tag+title) - 2)
+		right = totalsBar(m.totals, m.width-lipgloss.Width(tag+title)-2, min(18, m.width/5))
 	}
 	room := m.width - lipgloss.Width(tag+right)
 	if room < 4 {
@@ -48,10 +43,11 @@ func (m *model) titleBar() string {
 	return fill(tag+barStyle.Render(fit("  "+title, room))+right, m.width, barStyle)
 }
 
-// totalsBar shows the added and deleted line totals, with a proportion bar when room allows.
-func (m *model) totalsBar(room int) string {
-	a, d := m.totals.Added, m.totals.Deleted
-	if m.totals.Unknown {
+// totalsBar shows added and deleted line counts, with a proportion bar of n
+// cells when room allows.
+func totalsBar(c worktree.Counts, room, n int) string {
+	a, d := c.Added, c.Deleted
+	if c.Unknown {
 		return barStyle.Render(" ±? ")
 	}
 	if a+d == 0 {
@@ -64,8 +60,7 @@ func (m *model) totalsBar(room int) string {
 	if d > 0 {
 		counts += barStyle.Foreground(coral).Render(fmt.Sprintf(" −%d ", d))
 	}
-	n := min(18, m.width/5)
-	if room-lipgloss.Width(counts)-n < 4 {
+	if n == 0 || room-lipgloss.Width(counts)-n < 4 {
 		return counts
 	}
 	plus := (a*n + (a+d)/2) / (a + d)
@@ -75,18 +70,21 @@ func (m *model) totalsBar(room int) string {
 	return barStyle.Foreground(mint).Render(strings.Repeat("━", plus)) + barStyle.Foreground(coral).Render(strings.Repeat("━", n-plus)) + counts
 }
 
+// footer uses the screen background: Rex extends the last row's color into
+// the window padding, which would make a colored bar look top-heavy.
 func (m *model) footer() string {
+	footStyle := panel.Foreground(slate)
 	key := func(k, label string) string {
-		return barStyle.Foreground(mint).Bold(true).Render(" "+k) + barStyle.Render(" "+label+" ")
+		return footStyle.Foreground(mint).Bold(true).Render(" "+k) + footStyle.Render(" "+label+" ")
 	}
-	left, right := "", barStyle.Foreground(lilac).Bold(true).Render(" ? ")
+	left, right := "", footStyle.Foreground(lilac).Bold(true).Render(" ? ")
 	if m.showDiff {
 		left = key("esc", "tree")
-		if m.width >= 36 {
+		if m.width >= 36 && len(m.patch.changes) > 0 {
 			left += key("↑↓", "change")
 		}
 		if m.patch.truncated {
-			left = barStyle.Foreground(coral).Render(" Diff truncated ")
+			left = footStyle.Foreground(coral).Render(" Diff truncated ")
 		}
 	} else {
 		if m.hiddenCount > 0 {
@@ -95,7 +93,7 @@ func (m *model) footer() string {
 			right = key("f", "showing all") + right
 		}
 		if !m.chrome() {
-			left = barStyle.Render(" "+fileCount(m.files)) + lineCounts(m.totals, barStyle, m.width) + barStyle.Render(" ")
+			left = footStyle.Render(" "+fileCount(m.files)) + lineCounts(m.totals, footStyle, m.width) + footStyle.Render(" ")
 		} else if len(m.rows) > 0 {
 			action := "diff"
 			if m.selected().file.Path == "" {
@@ -108,13 +106,13 @@ func (m *model) footer() string {
 		}
 	}
 	if m.data.Status != "" && len(m.rows) > 0 {
-		left = barStyle.Foreground(coral).Render(" " + clean(m.data.Status) + " ")
+		left = footStyle.Foreground(coral).Render(" " + clean(m.data.Status) + " ")
 	}
 	room := max(0, m.width-lipgloss.Width(right))
 	if room == 0 {
-		return fill(right, m.width, barStyle)
+		return fill(right, m.width, footStyle)
 	}
-	return fill(ansi.Truncate(left, room, "…"), room, barStyle) + right
+	return fill(ansi.Truncate(left, room, "…"), room, footStyle) + right
 }
 
 var shortcuts = []string{

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,10 +25,10 @@ func TestMultilineJavaAndHorizontalScroll(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatal(lines)
 	}
-	if got := ansi.Strip(lines[2].render(19, 9)); !strings.HasPrefix(got, "   2 + t nextValue;") || ansi.StringWidth(got) != 19 {
+	if got := ansi.Strip(lines[2].render(19, 9)); !strings.HasPrefix(got, "   2   t nextValue;") || ansi.StringWidth(got) != 19 {
 		t.Fatalf("scrolled line: %q", got)
 	}
-	if got := ansi.Strip(lines[1].render(18, 0)); !strings.Contains(got, "2 - old value") {
+	if got := ansi.Strip(lines[1].render(18, 0)); !strings.Contains(got, "2   old value") {
 		t.Fatal(got)
 	}
 }
@@ -61,7 +62,7 @@ func TestBinaryPatchSummary(t *testing.T) {
 		"diff --git a/x.bin b/x.bin\nindex 1234567..89abcde 100644\nBinary files a/x.bin and b/x.bin differ\n":                      "Binary file changed",
 	} {
 		lines := formatPatch(context.Background(), text, syntax{})
-		if len(lines) != 1 || ansi.Strip(lines[0].body) != want {
+		if len(lines) != 1 || ansi.Strip(lines[0].body) != want || !slices.Equal(notes(lines), []string{want}) {
 			t.Fatalf("%q: %+v", want, lines)
 		}
 	}
