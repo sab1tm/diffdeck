@@ -39,3 +39,17 @@ homebrew_casks:
       post:
         install_steps: |
           run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/diffdeck"]
+
+release:
+  footer: |
+    ## Update
+
+    ```bash
+    brew upgrade --cask diffdeck
+    ```
+
+    Without Homebrew, run the install script again:
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/sab1tm/diffdeck/main/install.sh | sh
+    ```

@@ -17,6 +17,8 @@ macOS and Linux with Homebrew:
 brew install --cask sab1tm/tap/diffdeck
 ```
 
+Update with `brew upgrade --cask diffdeck`.
+
 Linux (Debian, Ubuntu and others) or macOS without Homebrew:
 
 ```bash
